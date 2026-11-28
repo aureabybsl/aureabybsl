@@ -432,6 +432,24 @@ input:focus-visible {
   margin-bottom: 15px;
 }
 
+.product-variant {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 15px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.product-size {
+  min-width: 0;
+  padding: 9px 10px;
+  border: 1px solid var(--border);
+  background: #25221c;
+  color: var(--white);
+}
+
 .product-bottom {
   display: flex;
   justify-content: space-between;
@@ -662,6 +680,7 @@ input:focus-visible {
   right: 0;
   width: min(440px, 100%);
   height: 100%;
+  height: 100dvh;
   background: #171510;
   z-index: 201;
   display: flex;
@@ -712,7 +731,7 @@ input:focus-visible {
 
 .cart-item {
   display: grid;
-  grid-template-columns: 75px 1fr;
+  grid-template-columns: 75px minmax(0, 1fr);
   gap: 15px;
   padding: 15px 0;
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
@@ -734,13 +753,25 @@ input:focus-visible {
 .cart-item-price {
   color: var(--gold);
   font-size: 13px;
+}
+
+.cart-item-variant,
+.cart-item-subtotal {
+  color: var(--muted);
+  font-size: 11px;
+  margin-top: 5px;
+}
+
+.cart-item-subtotal {
+  color: var(--gold-light);
   margin-bottom: 10px;
 }
 
 .cart-item-controls {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
 }
 
 .quantity-button {

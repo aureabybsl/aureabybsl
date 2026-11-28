@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta
+    name="description"
+    content="Review your AUREA BY BSL cart and enter delivery details."
+  >
+  <title>Checkout | AUREA BY BSL</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="checkout.css">
+</head>
+
+<body class="checkout-page">
+  <header class="checkout-header">
+    <a href="index.html" class="checkout-brand">
+      <img src="assets/aurea-logo.png" alt="AUREA BY BSL">
+    </a>
+
+    <nav class="checkout-header-links" aria-label="Checkout navigation">
+      <a href="index.html?cart=1">
+        Cart (<span id="checkoutCartCount">0</span>)
+      </a>
+      <a href="customer.html">My Account</a>
+    </nav>
+  </header>
+
+  <main class="checkout-main">
+    <div class="checkout-page-heading">
+      <p class="checkout-eyebrow">AUREA BY BSL</p>
+      <h1>Checkout</h1>
+      <p>Review your cart and provide your delivery details.</p>
+    </div>
+
+    <p class="checkout-notice" id="checkoutMessage" role="status" aria-live="polite">
+      Orders are saved in this browser only. Payment is not collected here,
+      and delivery charges will be confirmed by the store.
+    </p>
+
+    <div class="checkout-empty" id="checkoutEmpty" hidden>
+      <h2>Your cart is empty</h2>
+      <p>Add a piece to your cart before checking out.</p>
+      <a class="checkout-gold-button" href="index.html#shop">Continue Shopping</a>
+    </div>
+
+    <form class="checkout-layout" id="checkoutForm">
+      <div class="checkout-details">
+        <section class="checkout-panel">
+          <div class="checkout-panel-heading">
+            <span>01</span>
+            <div>
+              <h2>Delivery Details</h2>
+              <p>Where should we send your order?</p>
+            </div>
+          </div>
+
+          <div class="checkout-fields">
+            <div class="checkout-field full-width">
+              <label for="checkoutName">Full Name</label>
+              <input
+                type="text"
+                id="checkoutName"
+                name="name"
+                autocomplete="name"
+                minlength="2"
+                required
+              >
+            </div>
+
+            <div class="checkout-field">
+              <label for="checkoutEmail">Email Address</label>
+              <input
+                type="email"
+                id="checkoutEmail"
+                name="email"
+                autocomplete="email"
+                required
+              >
+            </div>
+
+            <div class="checkout-field">
+              <label for="checkoutPhone">Phone Number</label>
+              <input
+                type="tel"
+                id="checkoutPhone"
+                name="phone"
+                autocomplete="tel"
+                required
+              >
+            </div>
+
+            <div class="checkout-field full-width">
+              <label for="checkoutAddress">Delivery Address</label>
+              <textarea
+                id="checkoutAddress"
+                name="address"
+                autocomplete="street-address"
+                rows="4"
+                minlength="8"
+                required
+              ></textarea>
+            </div>
+
+            <div class="checkout-field full-width">
+              <label for="deliveryMethod">Delivery Method</label>
+              <select id="deliveryMethod" name="deliveryMethod" required>
+                <option value="" selected disabled>Choose a delivery method</option>
+                <option value="Standard delivery">Standard delivery</option>
+                <option value="Express delivery">Express delivery</option>
+              </select>
+            </div>
+          </div>
+        </section>
+
+        <section class="checkout-panel checkout-review-panel">
+          <div class="checkout-panel-heading">
+            <span>02</span>
+            <div>
+              <h2>Review Your Order</h2>
+              <p>Check sizes, quantities and item subtotals.</p>
+            </div>
+          </div>
+
+          <div class="checkout-items" id="checkoutItems"></div>
+          <a class="checkout-back-link" href="index.html?cart=1">
+            ← Return to Cart
+          </a>
+        </section>
+      </div>
+
+      <aside class="checkout-panel checkout-summary">
+        <h2>Order Summary</h2>
+
+        <div class="checkout-total-row">
+          <span>Items subtotal</span>
+          <strong id="checkoutSubtotal">₦0</strong>
+        </div>
+
+        <div class="checkout-total-row">
+          <span>Delivery</span>
+          <span>Confirmed by store</span>
+        </div>
+
+        <div class="checkout-total-row checkout-total-final">
+          <span>Order total</span>
+          <strong id="checkoutTotal">₦0</strong>
+        </div>
+
+        <p class="checkout-shipping-note">
+          The total shown is for items only. Delivery charges are not included
+          and will be confirmed by the store.
+        </p>
+
+        <p class="checkout-error" id="checkoutError" role="alert" aria-live="assertive"></p>
+
+        <button class="checkout-gold-button checkout-place-order" type="submit">
+          Place Order
+        </button>
+
+        <p class="checkout-payment-note">
+          No payment is taken on this page. Payment status remains unpaid until
+          a payment provider or secure backend confirms it.
+        </p>
+      </aside>
+    </form>
+
+    <section class="checkout-confirmation" id="orderConfirmation" hidden>
+      <p class="checkout-eyebrow">ORDER RECEIVED</p>
+      <h1>Thank you for your order.</h1>
+      <p class="checkout-confirmation-lead">
+        This is a browser-only order record. It is not a payment confirmation
+        or a secure order submission.
+      </p>
+
+      <div class="checkout-confirmation-card">
+        <p>Order reference</p>
+        <strong id="confirmationOrderNumber"></strong>
+      </div>
+
+      <div class="checkout-confirmation-card">
+        <h2>Items</h2>
+        <div id="confirmationItems"></div>
+      </div>
+
+      <div class="checkout-confirmation-card confirmation-delivery">
+        <h2>Delivery Details</h2>
+        <p id="confirmationCustomer"></p>
+        <p id="confirmationAddress"></p>
+        <p id="confirmationDeliveryMethod"></p>
+        <p>Payment status: <strong>Not paid</strong></p>
+        <p>Delivery status: <strong>Awaiting store confirmation</strong></p>
+      </div>
+
+      <div class="confirmation-total">
+        <span>Items total (delivery quoted separately)</span>
+        <strong id="confirmationTotal"></strong>
+      </div>
+
+      <div class="checkout-confirmation-actions">
+        <a class="checkout-gold-button" href="customer.html?section=orders">
+          View My Orders
+        </a>
+        <a class="checkout-back-link" href="index.html#shop">
+          Continue Shopping
+        </a>
+      </div>
+    </section>
+  </main>
+
+  <script src="shop-data.js"></script>
+  <script src="checkout.js"></script>
+</body>
+</html>

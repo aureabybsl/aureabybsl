@@ -1,35 +1,16 @@
 document.addEventListener("DOMContentLoaded", () => {
 
+  const shop = window.AureaShop;
+
+  if (!shop) {
+    throw new Error("The shared AUREA shop data script did not load.");
+  }
+
   // ==========================================
   // PRODUCT DATA
   // ==========================================
 
-  const products = [
-    {
-      id: 1,
-      name: "Adire Statement Dress",
-      price: 45000,
-      image: "assets/products/adire-dress.jpeg",
-      description: "Elegant African-inspired adire fashion.",
-      tag: "Featured"
-    },
-    {
-      id: 2,
-      name: "Ankara Two-Piece",
-      price: 55000,
-      image: "assets/products/ankara-gown.jpeg",
-      description: "A contemporary interpretation of Ankara style.",
-      tag: "Popular"
-    },
-    {
-      id: 3,
-      name: "Contemporary Denim Set",
-      price: 60000,
-      image: "assets/products/denim-set.jpeg",
-      description: "Modern styling with effortless confidence.",
-      tag: "New"
-    }
-  ];
+  const products = shop.products;
 
   // ==========================================
   // STORY GALLERY DATA
@@ -97,11 +78,12 @@ document.addEventListener("DOMContentLoaded", () => {
   // ==========================================
 
   let cart = [];
+  let cartLoadError = null;
 
   try {
-    cart = JSON.parse(localStorage.getItem("aureaCart")) || [];
+    cart = shop.getCart();
   } catch (error) {
-    cart = [];
+    cartLoadError = error;
   }
 
   // ==========================================
@@ -109,11 +91,17 @@ document.addEventListener("DOMContentLoaded", () => {
   // ==========================================
 
   function formatPrice(amount) {
-    return new Intl.NumberFormat("en-NG", {
-      style: "currency",
-      currency: "NGN",
-      maximumFractionDigits: 0
-    }).format(amount);
+    return shop.formatPrice(amount);
+  }
+
+  function escapeHTML(value) {
+    return String(value).replace(/[&<>"']/g, character => ({
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      "\"": "&quot;",
+      "'": "&#39;"
+    })[character]);
   }
 
   // ==========================================
@@ -133,6 +121,11 @@ document.addEventListener("DOMContentLoaded", () => {
     toastTimeout = setTimeout(() => {
       toast.classList.remove("active");
     }, 2500);
+  }
+
+  if (cartLoadError) {
+    console.error("Could not load the saved cart.", cartLoadError);
+    showToast(cartLoadError.message);
   }
 
   // ==========================================
@@ -181,6 +174,21 @@ document.addEventListener("DOMContentLoaded", () => {
           <p class="product-description">
             ${product.description}
           </p>
+
+          <div class="product-variant">
+            <label for="productSize${product.id}">Size</label>
+            <select
+              class="product-size"
+              id="productSize${product.id}"
+              data-product-size="${product.id}"
+              aria-label="Choose a size for ${product.name}"
+            >
+              <option value="" selected disabled>Choose size</option>
+              ${product.sizes.map(size => `
+                <option value="${size}">${size}</option>
+              `).join("")}
+            </select>
+          </div>
 
           <div class="product-bottom">
 
@@ -235,68 +243,90 @@ document.addEventListener("DOMContentLoaded", () => {
   // SAVE CART
   // ==========================================
 
-  function saveCart() {
-    localStorage.setItem("aureaCart", JSON.stringify(cart));
+  function persistCart(nextCart) {
+    try {
+      shop.saveCart(nextCart);
+      cart = nextCart;
+      renderCart();
+      return true;
+    } catch (error) {
+      console.error("Could not save the cart.", error);
+      showToast(error.message);
+      return false;
+    }
   }
 
   // ==========================================
   // ADD TO CART
   // ==========================================
 
-  function addToCart(productId) {
+  function addToCart(productId, size) {
 
     const product = products.find(item => item.id === productId);
 
     if (!product) return;
-
-    const existingItem = cart.find(item => item.id === productId);
-
-    if (existingItem) {
-      existingItem.quantity += 1;
-    } else {
-      cart.push({
-        id: product.id,
-        quantity: 1
-      });
+    if (!product.sizes.includes(size)) {
+      showToast("Choose a size before adding this item to your cart.");
+      return;
     }
 
-    saveCart();
-    renderCart();
+    const existingItem = cart.find(
+      item => item.id === productId && item.size === size
+    );
+    let nextCart;
 
-    showToast(`${product.name} added to your cart.`);
+    if (existingItem) {
+      nextCart = cart.map(item => (
+        item === existingItem
+          ? { ...item, quantity: item.quantity + 1 }
+          : item
+      ));
+    } else {
+      nextCart = [...cart, {
+        id: product.id,
+        size,
+        quantity: 1
+      }];
+    }
+
+    if (persistCart(nextCart)) {
+      showToast(`${product.name} (${size}) added to your cart.`);
+    }
   }
 
   // ==========================================
   // REMOVE FROM CART
   // ==========================================
 
-  function removeFromCart(productId) {
+  function removeFromCart(productId, size) {
 
-    cart = cart.filter(item => item.id !== productId);
-
-    saveCart();
-    renderCart();
+    return persistCart(cart.filter(
+      item => item.id !== productId || item.size !== size
+    ));
   }
 
   // ==========================================
   // CHANGE QUANTITY
   // ==========================================
 
-  function changeQuantity(productId, change) {
+  function changeQuantity(productId, size, change) {
 
-    const item = cart.find(item => item.id === productId);
+    const item = cart.find(
+      cartItem => cartItem.id === productId && cartItem.size === size
+    );
 
     if (!item) return;
 
-    item.quantity += change;
+    const nextQuantity = item.quantity + change;
+    const nextCart = nextQuantity <= 0
+      ? cart.filter(cartItem => cartItem !== item)
+      : cart.map(cartItem => (
+        cartItem === item
+          ? { ...cartItem, quantity: nextQuantity }
+          : cartItem
+      ));
 
-    if (item.quantity <= 0) {
-      removeFromCart(productId);
-      return;
-    }
-
-    saveCart();
-    renderCart();
+    persistCart(nextCart);
   }
 
   // ==========================================
@@ -312,7 +342,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
     cart.forEach(item => {
 
-      const product = products.find(product => product.id === item.id);
+      const product = shop.getProduct(item.id);
 
       if (!product) return;
 
@@ -342,7 +372,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
     cartItemsContainer.innerHTML = cart.map(item => {
 
-      const product = products.find(product => product.id === item.id);
+      const product = shop.getProduct(item.id);
 
       if (!product) return "";
 
@@ -359,7 +389,15 @@ document.addEventListener("DOMContentLoaded", () => {
             <h3>${product.name}</h3>
 
             <p class="cart-item-price">
-              ${formatPrice(product.price * item.quantity)}
+              ${formatPrice(product.price)} each
+            </p>
+
+            <p class="cart-item-variant">
+              Size: ${escapeHTML(item.size)}
+            </p>
+
+            <p class="cart-item-subtotal">
+              Subtotal: ${formatPrice(product.price * item.quantity)}
             </p>
 
             <div class="cart-item-controls">
@@ -368,6 +406,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 class="quantity-button"
                 data-action="decrease"
                 data-id="${product.id}"
+                data-size="${escapeHTML(item.size)}"
                 aria-label="Decrease quantity"
               >
                 −
@@ -379,6 +418,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 class="quantity-button"
                 data-action="increase"
                 data-id="${product.id}"
+                data-size="${escapeHTML(item.size)}"
                 aria-label="Increase quantity"
               >
                 +
@@ -388,6 +428,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 class="remove-item"
                 data-action="remove"
                 data-id="${product.id}"
+                data-size="${escapeHTML(item.size)}"
               >
                 Remove
               </button>
@@ -457,8 +498,10 @@ document.addEventListener("DOMContentLoaded", () => {
       if (!button) return;
 
       const productId = Number(button.dataset.productId);
+      const card = button.closest(".product-card");
+      const sizeSelect = card?.querySelector(".product-size");
 
-      addToCart(productId);
+      addToCart(productId, sizeSelect?.value);
     });
   }
 
@@ -474,19 +517,21 @@ document.addEventListener("DOMContentLoaded", () => {
       if (!button) return;
 
       const productId = Number(button.dataset.id);
+      const size = button.dataset.size;
       const action = button.dataset.action;
 
       if (action === "increase") {
-        changeQuantity(productId, 1);
+        changeQuantity(productId, size, 1);
       }
 
       if (action === "decrease") {
-        changeQuantity(productId, -1);
+        changeQuantity(productId, size, -1);
       }
 
       if (action === "remove") {
-        removeFromCart(productId);
-        showToast("Item removed from your cart.");
+        if (removeFromCart(productId, size)) {
+          showToast("Item removed from your cart.");
+        }
       }
     });
   }
@@ -503,11 +548,21 @@ document.addEventListener("DOMContentLoaded", () => {
         return;
       }
 
-      showToast(
-        "Checkout will be available after payment integration."
-      );
+      window.location.href = "checkout.html";
     });
   }
+
+  window.addEventListener("storage", event => {
+    if (event.key !== "aureaCart") return;
+
+    try {
+      cart = shop.getCart();
+      renderCart();
+    } catch (error) {
+      console.error("Could not refresh the saved cart.", error);
+      showToast(error.message);
+    }
+  });
 
   // ==========================================
   // ACCOUNT MODAL
@@ -720,5 +775,14 @@ document.addEventListener("DOMContentLoaded", () => {
   renderProducts();
   renderGallery();
   renderCart();
+
+  if (new URLSearchParams(window.location.search).get("cart") === "1") {
+    openCart();
+    window.history.replaceState(
+      null,
+      "",
+      `${window.location.pathname}${window.location.hash}`
+    );
+  }
 
 });
