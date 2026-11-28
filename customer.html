@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>My Account | AUREA BY BSL</title>
+
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="customer.css">
+</head>
+
+<body class="customer-page">
+
+  <header class="customer-header">
+    <a href="index.html" class="customer-logo">
+      AUREA <span>BY BSL</span>
+    </a>
+
+    <a href="index.html" class="back-to-store">
+      ← Continue Shopping
+    </a>
+  </header>
+
+  <div class="customer-layout">
+
+    <!-- CUSTOMER SIDEBAR -->
+    <aside
+      class="customer-sidebar"
+      id="customerSidebar"
+      aria-hidden="false"
+    >
+
+      <div class="customer-welcome">
+        <div class="customer-avatar" id="customerAvatar">A</div>
+
+        <div>
+          <h3 id="customerName">Welcome, Customer</h3>
+          <p>My Account</p>
+        </div>
+      </div>
+
+      <nav class="customer-navigation">
+
+        <button class="customer-nav-item active"
+                data-customer-page="overview">
+          <span>⌂</span>
+          Overview
+        </button>
+
+        <button class="customer-nav-item"
+                data-customer-page="orders">
+          <span>▤</span>
+          My Orders
+        </button>
+
+        <button class="customer-nav-item"
+                data-customer-page="profile">
+          <span>♙</span>
+          My Profile
+        </button>
+
+        <button class="customer-nav-item"
+                data-customer-page="addresses">
+          <span>⌖</span>
+          My Addresses
+        </button>
+
+        <button class="customer-nav-item"
+                data-customer-page="wishlist">
+          <span>♡</span>
+          My Wishlist
+        </button>
+
+        <button class="customer-nav-item"
+                data-customer-page="settings">
+          <span>⚙</span>
+          Account Settings
+        </button>
+
+      </nav>
+
+      <button class="customer-logout" id="customerLogout">
+        Logout
+      </button>
+
+    </aside>
+
+    <!-- MAIN CUSTOMER CONTENT -->
+    <main class="customer-main">
+
+      <div class="customer-mobile-header">
+        <button id="customerMenuToggle"
+                class="customer-menu-toggle"
+                aria-label="Open account menu"
+                aria-controls="customerSidebar"
+                aria-expanded="false">
+          ☰
+        </button>
+
+        <h2>My Account</h2>
+      </div>
+
+      <p class="customer-feedback"
+         id="customerFeedback"
+         role="status"
+         aria-live="polite"></p>
+
+      <!-- OVERVIEW PAGE -->
+      <section class="customer-section active"
+               id="customer-overview">
+
+        <div class="customer-page-heading">
+          <p class="customer-eyebrow">YOUR PERSONAL SPACE</p>
+          <h1>My Account</h1>
+          <p>Manage your orders, profile and shopping preferences.</p>
+        </div>
+
+        <div class="customer-summary-grid">
+
+          <article class="customer-summary-card">
+            <p>Total Orders</p>
+            <h2 id="customerTotalOrders">0</h2>
+          </article>
+
+          <article class="customer-summary-card">
+            <p>Pending Orders</p>
+            <h2 id="customerPendingOrders">0</h2>
+          </article>
+
+          <article class="customer-summary-card">
+            <p>Wishlist Items</p>
+            <h2 id="customerWishlistCount">0</h2>
+          </article>
+
+        </div>
+
+        <div class="customer-content-card">
+
+          <div class="customer-card-heading">
+            <h2>Recent Orders</h2>
+
+            <button class="customer-text-button"
+                    data-customer-page="orders">
+              View All Orders →
+            </button>
+          </div>
+
+          <div class="customer-orders-table-wrapper">
+            <table class="customer-orders-table">
+              <thead>
+                <tr>
+                  <th>Order</th>
+                  <th>Date</th>
+                  <th>Total</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+
+              <tbody id="customerRecentOrders">
+                <tr>
+                  <td colspan="4" class="customer-empty-state">
+                    Your recent orders will appear here.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+        </div>
+
+      </section>
+
+      <!-- ORDERS PAGE -->
+      <section class="customer-section"
+               id="customer-orders">
+
+        <div class="customer-page-heading">
+          <p class="customer-eyebrow">YOUR PURCHASES</p>
+          <h1>My Orders</h1>
+          <p>View your purchases and track your deliveries.</p>
+        </div>
+
+        <div class="customer-content-card">
+          <div class="customer-card-heading">
+            <h2>Order History</h2>
+          </div>
+
+          <div class="customer-orders-table-wrapper">
+            <table class="customer-orders-table">
+              <thead>
+                <tr>
+                  <th>Order</th>
+                  <th>Date</th>
+                  <th>Items</th>
+                  <th>Total</th>
+                  <th>Payment</th>
+                  <th>Delivery</th>
+                </tr>
+              </thead>
+
+              <tbody id="customerAllOrders">
+                <tr>
+                  <td colspan="6" class="customer-empty-state">
+                    You haven't placed any orders yet.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+      </section>
+
+      <!-- PROFILE PAGE -->
+      <section class="customer-section"
+               id="customer-profile">
+
+        <div class="customer-page-heading">
+          <p class="customer-eyebrow">PERSONAL INFORMATION</p>
+          <h1>My Profile</h1>
+          <p>Keep your contact information up to date.</p>
+        </div>
+
+        <div class="customer-content-card">
+
+          <form id="customerProfileForm"
+                class="customer-form">
+
+            <div class="customer-form-group">
+              <label for="profileFirstName">First Name</label>
+              <input type="text"
+                     id="profileFirstName"
+                     name="firstName"
+                     required>
+            </div>
+
+            <div class="customer-form-group">
+              <label for="profileLastName">Last Name</label>
+              <input type="text"
+                     id="profileLastName"
+                     name="lastName"
+                     required>
+            </div>
+
+            <div class="customer-form-group">
+              <label for="profileEmail">Email Address</label>
+              <input type="email"
+                     id="profileEmail"
+                     name="email"
+                     required>
+            </div>
+
+            <div class="customer-form-group">
+              <label for="profilePhone">Phone Number</label>
+              <input type="tel"
+                     id="profilePhone"
+                     name="phone">
+            </div>
+
+            <button type="submit" class="customer-primary-button">
+              Save Changes
+            </button>
+
+          </form>
+
+        </div>
+
+      </section>
+
+      <!-- ADDRESS PAGE -->
+      <section class="customer-section"
+               id="customer-addresses">
+
+        <div class="customer-page-heading">
+          <p class="customer-eyebrow">DELIVERY INFORMATION</p>
+          <h1>My Addresses</h1>
+          <p>Manage your shipping and delivery addresses.</p>
+        </div>
+
+        <div class="customer-content-card">
+
+          <div class="customer-card-heading">
+            <h2>Saved Addresses</h2>
+
+            <button class="customer-primary-button"
+                    id="addCustomerAddress">
+              + Add Address
+            </button>
+          </div>
+
+          <div id="customerAddressList"
+               class="customer-address-list">
+            <p class="customer-empty-state">
+              You haven't saved a delivery address yet.
+            </p>
+          </div>
+
+        </div>
+
+      </section>
+
+      <!-- WISHLIST PAGE -->
+      <section class="customer-section"
+               id="customer-wishlist">
+
+        <div class="customer-page-heading">
+          <p class="customer-eyebrow">YOUR FAVOURITES</p>
+          <h1>My Wishlist</h1>
+          <p>Keep the pieces you love in one place.</p>
+        </div>
+
+        <div class="customer-content-card">
+          <div id="customerWishlistProducts"
+               class="customer-wishlist-grid">
+
+            <p class="customer-empty-state">
+              Your wishlist is currently empty.
+            </p>
+
+          </div>
+        </div>
+
+      </section>
+
+      <!-- SETTINGS PAGE -->
+      <section class="customer-section"
+               id="customer-settings">
+
+        <div class="customer-page-heading">
+          <p class="customer-eyebrow">ACCOUNT PREFERENCES</p>
+          <h1>Account Settings</h1>
+          <p>Manage your account security and preferences.</p>
+        </div>
+
+        <div class="customer-content-card">
+
+          <form id="customerPasswordForm"
+                class="customer-form">
+
+            <div class="customer-form-group full-width">
+              <label for="currentPassword">
+                Current Password
+              </label>
+
+              <input type="password"
+                     id="currentPassword"
+                     autocomplete="current-password">
+            </div>
+
+            <div class="customer-form-group">
+              <label for="newPassword">
+                New Password
+              </label>
+
+              <input type="password"
+                     id="newPassword"
+                     autocomplete="new-password">
+            </div>
+
+            <div class="customer-form-group">
+              <label for="confirmPassword">
+                Confirm New Password
+              </label>
+
+              <input type="password"
+                     id="confirmPassword"
+                     autocomplete="new-password">
+            </div>
+
+            <button type="submit"
+                    class="customer-primary-button">
+              Update Password
+            </button>
+
+          </form>
+
+        </div>
+
+      </section>
+
+    </main>
+
+  </div>
+
+  <div class="customer-sidebar-overlay"
+       id="customerSidebarOverlay"
+       aria-hidden="true"></div>
+
+  <script src="customer.js"></script>
+
+</body>
+</html>

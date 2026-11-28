@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+  <title>AUREA BY BSL | Admin Dashboard</title>
+
+  <link rel="stylesheet" href="admin.css">
+</head>
+
+<body>
+
+  <div class="admin-layout">
+
+    <!-- SIDEBAR -->
+
+    <aside class="admin-sidebar" id="adminSidebar" aria-hidden="false">
+
+      <div class="admin-brand">
+        <h2>AUREA</h2>
+        <span>BY BSL</span>
+        <p>ADMINISTRATION</p>
+      </div>
+
+      <nav class="admin-navigation">
+
+        <button class="admin-nav-item active" data-page="dashboard">
+          Dashboard
+        </button>
+
+        <button class="admin-nav-item" data-page="products">
+          Products
+        </button>
+
+        <button class="admin-nav-item" data-page="orders">
+          Orders
+        </button>
+
+        <button class="admin-nav-item" data-page="customers">
+          Customers
+        </button>
+
+        <button class="admin-nav-item" data-page="inventory">
+          Inventory
+        </button>
+
+        <button class="admin-nav-item" data-page="settings">
+          Store Settings
+        </button>
+
+      </nav>
+
+      <div class="admin-sidebar-footer">
+        <a href="index.html">← Back to Store</a>
+      </div>
+
+    </aside>
+
+    <div
+      class="admin-sidebar-overlay"
+      id="adminSidebarOverlay"
+      aria-hidden="true"
+    ></div>
+
+    <!-- MAIN CONTENT -->
+
+    <main class="admin-main">
+
+      <header class="admin-header">
+
+        <button
+          type="button"
+          class="admin-menu-toggle"
+          id="adminMenuToggle"
+          aria-label="Open navigation"
+          aria-controls="adminSidebar"
+          aria-expanded="false"
+        >
+          ☰
+        </button>
+
+        <div class="admin-header-title">
+          <p class="admin-label">STORE MANAGEMENT</p>
+          <h1 id="adminPageTitle" tabindex="-1">Dashboard</h1>
+        </div>
+
+        <div class="admin-profile">
+          <span class="admin-avatar">A</span>
+
+          <div>
+            <strong>Administrator</strong>
+            <small>AUREA BY BSL</small>
+          </div>
+        </div>
+
+      </header>
+
+      <!-- DASHBOARD PAGE -->
+
+      <section class="admin-page active" id="dashboard">
+
+        <div class="welcome-section">
+          <h2>Welcome back</h2>
+          <p>Here's an overview of your fashion store.</p>
+        </div>
+
+        <div class="dashboard-stats">
+
+          <article class="stat-card">
+            <p>Total Sales</p>
+            <h3>₦0</h3>
+            <span>Sales overview</span>
+          </article>
+
+          <article class="stat-card">
+            <p>Total Orders</p>
+            <h3>0</h3>
+            <span>All orders</span>
+          </article>
+
+          <article class="stat-card">
+            <p>Total Customers</p>
+            <h3>0</h3>
+            <span>Registered customers</span>
+          </article>
+
+          <article class="stat-card">
+            <p>Total Products</p>
+            <h3>3</h3>
+            <span>Products in store</span>
+          </article>
+
+        </div>
+
+        <div class="admin-panel">
+
+          <div class="panel-heading">
+            <h2>Recent Orders</h2>
+            <span>Latest customer purchases</span>
+          </div>
+
+          <div class="admin-table-wrapper">
+
+            <table class="admin-table">
+
+              <thead>
+                <tr>
+                  <th>Order</th>
+                  <th>Customer</th>
+                  <th>Date</th>
+                  <th>Amount</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+
+              <tbody>
+                <tr>
+                  <td colspan="5" class="empty-table">
+                    No orders yet.
+                  </td>
+                </tr>
+              </tbody>
+
+            </table>
+
+          </div>
+
+        </div>
+
+      </section>
+
+      <!-- PRODUCTS PAGE -->
+
+      <section class="admin-page" id="products">
+
+        <div class="admin-panel">
+
+          <div class="panel-heading">
+            <div>
+              <h2>Products</h2>
+              <span>Manage your fashion collection</span>
+            </div>
+
+            <button class="admin-primary-button">
+              + Add Product
+            </button>
+          </div>
+
+          <p class="empty-section">
+            Your product management tools will appear here.
+          </p>
+
+        </div>
+
+      </section>
+
+      <!-- ORDERS PAGE -->
+
+      <section class="admin-page" id="orders">
+
+        <div class="admin-panel">
+          <h2>Orders</h2>
+          <p class="empty-section">
+            Customer orders will appear here.
+          </p>
+        </div>
+
+      </section>
+
+      <!-- CUSTOMERS PAGE -->
+
+      <section class="admin-page" id="customers">
+
+        <div class="admin-panel">
+          <h2>Customers</h2>
+          <p class="empty-section">
+            Registered customers will appear here.
+          </p>
+        </div>
+
+      </section>
+
+      <!-- INVENTORY PAGE -->
+
+      <section class="admin-page" id="inventory">
+
+        <div class="admin-panel">
+          <h2>Inventory</h2>
+          <p class="empty-section">
+            Product stock management will appear here.
+          </p>
+        </div>
+
+      </section>
+
+      <!-- SETTINGS PAGE -->
+
+      <section class="admin-page" id="settings">
+
+        <div class="admin-panel">
+          <h2>Store Settings</h2>
+          <p class="empty-section">
+            Manage your store settings here.
+          </p>
+        </div>
+
+      </section>
+
+    </main>
+
+  </div>
+
+  <script src="admin.js"></script>
+
+</body>
+</html>
