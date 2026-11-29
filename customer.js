@@ -6,6 +6,9 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   const sidebar = document.getElementById("customerSidebar");
+  const customerLayout = document.getElementById("customerLayout");
+  const authRequired = document.getElementById("customerAuthRequired");
+  const authMessage = document.getElementById("customerAuthMessage");
   const menuToggle = document.getElementById("customerMenuToggle");
   const sidebarOverlay = document.getElementById("customerSidebarOverlay");
   const navigationItems = document.querySelectorAll(".customer-nav-item");
@@ -28,9 +31,18 @@ document.addEventListener("DOMContentLoaded", () => {
 
   let orders = [];
   let lastOrderTrigger = null;
+  let redirecting = false;
+  let roleCheckVersion = 0;
+
+  function navigateOnce(url) {
+    if (redirecting) return;
+    redirecting = true;
+    window.location.replace(url);
+  }
 
   function showBackendNotice(message) {
     if (feedback) feedback.textContent = message;
+    if (authMessage && !authRequired.hidden) authMessage.textContent = message;
   }
 
   function setSidebarOpen(open) {
@@ -124,12 +136,14 @@ document.addEventListener("DOMContentLoaded", () => {
 
   function formatOrderDate(value) {
     const date = new Date(value);
+    const settings = shop.getSettings();
 
     return Number.isNaN(date.getTime())
       ? "Date unavailable"
-      : new Intl.DateTimeFormat("en-NG", {
+      : new Intl.DateTimeFormat(settings.language || "en", {
         dateStyle: "medium",
-        timeStyle: "short"
+        timeStyle: "short",
+        timeZone: settings.timezone || "Africa/Lagos"
       }).format(date);
   }
 
@@ -175,7 +189,7 @@ document.addEventListener("DOMContentLoaded", () => {
       row.append(
         orderCell,
         makeCell(formatOrderDate(order.placedAt)),
-        makeCell(shop.formatPrice(Number(order.total) || 0)),
+        makeCell(shop.formatOrderPrice(order, Number(order.total) || 0)),
         makeCell(order.deliveryStatus || "Awaiting store confirmation")
       );
       return row;
@@ -196,7 +210,7 @@ document.addEventListener("DOMContentLoaded", () => {
         orderCell,
         makeCell(formatOrderDate(order.placedAt)),
         makeCell(`${itemCount} item${itemCount === 1 ? "" : "s"}`),
-        makeCell(shop.formatPrice(Number(order.total) || 0)),
+        makeCell(shop.formatOrderPrice(order, Number(order.total) || 0)),
         makeCell(order.paymentStatus || "Not paid"),
         makeCell(order.deliveryStatus || "Awaiting store confirmation")
       );
@@ -248,14 +262,15 @@ document.addEventListener("DOMContentLoaded", () => {
       const listItem = document.createElement("li");
       const subtotal = Number(item.subtotal) || 0;
       listItem.textContent =
-        `${item.name} · Size ${item.size} · Qty ${item.quantity} · ${shop.formatPrice(subtotal)}`;
+        `${item.name} · Size ${item.size} · Qty ${item.quantity} · ${shop.formatOrderPrice(order, subtotal)}`;
       list.append(listItem);
     });
 
     const total = document.createElement("p");
     total.className = "customer-order-detail-total";
-    total.textContent =
-      `Items total (delivery quoted separately): ${shop.formatPrice(Number(order.total) || 0)}`;
+    total.textContent = Number.isFinite(Number(order.deliveryFee))
+      ? `Order total (delivery included): ${shop.formatOrderPrice(order, Number(order.total) || 0)}`
+      : `Items total: ${shop.formatOrderPrice(order, Number(order.total) || 0)}`;
 
     orderDetailContent.append(heading, details, itemsHeading, list, total);
     orderModal.classList.add("active");
@@ -323,37 +338,106 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!mobileViewport.matches) setSidebarOpen(false);
   });
 
-  window.addEventListener("storage", event => {
-    if (event.key === "aureaCart") updateCartCount();
-    if (event.key === "aureaOrders") renderOrders();
-  });
-
   window.addEventListener("aurea-storage-updated", event => {
     if (event.detail?.key === "aureaCart") updateCartCount();
     if (event.detail?.key === "aureaOrders") renderOrders();
+    if (event.detail?.key === shop.settingsKey) {
+      shop.applySettings();
+      renderOrders();
+    }
   });
 
   document
     .getElementById("customerProfileForm")
-    ?.addEventListener("submit", event => {
+    ?.addEventListener("submit", async event => {
       event.preventDefault();
-      showBackendNotice(
-        "Profile updates are not connected to a backend and have not been saved."
-      );
+      const form = event.currentTarget;
+      if (!form.reportValidity()) return;
+      const firstName = form.elements.firstName.value.trim();
+      const lastName = form.elements.lastName.value.trim();
+      try {
+        const profile = await shop.updateProfile({
+          fullName: `${firstName} ${lastName}`.trim(),
+          phone: form.elements.phone.value.trim(),
+          address: form.elements.address.value.trim()
+        });
+        const displayName = profile.full_name || "Customer";
+        document.getElementById("customerName").textContent = `Welcome, ${displayName}`;
+        document.getElementById("customerAvatar").textContent =
+          displayName.charAt(0).toUpperCase();
+        showBackendNotice("Profile saved to Supabase.");
+      } catch (error) {
+        showBackendNotice(error.message);
+      }
     });
 
   document
     .getElementById("customerPasswordForm")
-    ?.addEventListener("submit", event => {
+    ?.addEventListener("submit", async event => {
       event.preventDefault();
-      showBackendNotice(
-        "Password updates are not connected to a backend and have not been saved."
-      );
+      const form = event.currentTarget;
+      const currentPassword = form.elements.currentPassword.value;
+      const newPassword = form.elements.newPassword.value;
+      const confirmPassword = form.elements.confirmPassword.value;
+      if (newPassword.length < 8) {
+        showBackendNotice("Your new password must be at least 8 characters.");
+        return;
+      }
+      if (newPassword !== confirmPassword) {
+        showBackendNotice("The new password and confirmation do not match.");
+        return;
+      }
+      try {
+        const user = await shop.getCurrentUser();
+        await shop.reauthenticate(user.email, currentPassword);
+        await shop.updatePassword(newPassword);
+        form.reset();
+        showBackendNotice("Password updated successfully.");
+      } catch (error) {
+        showBackendNotice(error.message);
+      }
     });
 
-  document.getElementById("customerLogout")?.addEventListener("click", () => {
-    showBackendNotice("Sign-out is not connected to a backend.");
+  document.getElementById("customerLogout")?.addEventListener("click", async () => {
+    try {
+      await shop.signOut();
+      navigateOnce("index.html?auth=1");
+    } catch (error) {
+      showBackendNotice(error.message);
+    }
   });
+
+  if (shop.isBackendConfigured()) {
+    try {
+      shop.onAuthStateChange((event, session) => {
+        if (event === "SIGNED_OUT") {
+          navigateOnce("index.html?auth=1");
+          return;
+        }
+        if (!session || !["INITIAL_SESSION", "SIGNED_IN", "TOKEN_REFRESHED", "USER_UPDATED"].includes(event)) {
+          return;
+        }
+        const version = ++roleCheckVersion;
+        shop.getCurrentProfile().then(profile => {
+          if (version !== roleCheckVersion || redirecting) return;
+          if (profile?.role === "admin") {
+            navigateOnce("admin.html");
+          } else if (profile?.role !== "customer") {
+            customerLayout.hidden = true;
+            authRequired.hidden = false;
+            showBackendNotice("Access denied: your account role could not be verified.");
+          }
+        }).catch(error => {
+          if (version !== roleCheckVersion || redirecting) return;
+          customerLayout.hidden = true;
+          authRequired.hidden = false;
+          showBackendNotice(`Your account role could not be verified. ${error.message}`);
+        });
+      });
+    } catch (error) {
+      console.error("Could not monitor the Supabase session.", error);
+    }
+  }
 
   const requestedSection = new URLSearchParams(window.location.search)
     .get("section");
@@ -362,7 +446,54 @@ document.addEventListener("DOMContentLoaded", () => {
     ? requestedSection
     : "overview";
 
-  selectCustomerPage(sectionName);
-  updateCartCount();
-  renderOrders();
+  async function initializeCustomerAccount() {
+    try {
+      if (!shop.isBackendConfigured()) throw new Error(shop.backendError());
+      await shop.loadSettings();
+      await shop.loadProducts();
+      await shop.loadCart();
+      const user = await shop.getCurrentUser();
+      if (!user) {
+        customerLayout.hidden = true;
+        authRequired.hidden = false;
+        showBackendNotice("Sign in to access your private profile and order history.");
+        return;
+      }
+
+      const profile = await shop.getCurrentProfile();
+      if (profile?.role === "admin") {
+        navigateOnce("admin.html");
+        return;
+      }
+      if (profile?.role !== "customer") {
+        customerLayout.hidden = true;
+        authRequired.hidden = false;
+        showBackendNotice("Access denied: your customer account role could not be verified.");
+        return;
+      }
+      const fullName = profile.full_name || "";
+      const names = fullName.split(/\s+/);
+      const profileForm = document.getElementById("customerProfileForm");
+      profileForm.elements.firstName.value = names.shift() || "";
+      profileForm.elements.lastName.value = names.join(" ");
+      profileForm.elements.email.value = profile.email || user.email || "";
+      profileForm.elements.phone.value = profile.phone || "";
+      profileForm.elements.address.value = profile.address || "";
+      document.getElementById("customerName").textContent =
+        `Welcome, ${fullName || "Customer"}`;
+      document.getElementById("customerAvatar").textContent =
+        (fullName || "A").charAt(0).toUpperCase();
+      await shop.loadOrders();
+      selectCustomerPage(sectionName);
+      shop.applySettings();
+      updateCartCount();
+      renderOrders();
+    } catch (error) {
+      customerLayout.hidden = true;
+      authRequired.hidden = false;
+      showBackendNotice(error.message);
+    }
+  }
+
+  initializeCustomerAccount();
 });

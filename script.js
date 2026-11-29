@@ -10,7 +10,7 @@ document.addEventListener("DOMContentLoaded", () => {
   // PRODUCT DATA
   // ==========================================
 
-  const products = shop.products;
+  let products = shop.products;
 
   // ==========================================
   // STORY GALLERY DATA
@@ -64,6 +64,8 @@ document.addEventListener("DOMContentLoaded", () => {
   const checkoutButton = document.getElementById("checkoutButton");
 
   const toast = document.getElementById("toast");
+  const storeClosedNotice = document.getElementById("storeClosedNotice");
+  const supabaseStatusNotice = document.getElementById("supabaseStatusNotice");
 
   // ==========================================
   // SAFE ELEMENT CHECK
@@ -78,13 +80,6 @@ document.addEventListener("DOMContentLoaded", () => {
   // ==========================================
 
   let cart = [];
-  let cartLoadError = null;
-
-  try {
-    cart = shop.getCart();
-  } catch (error) {
-    cartLoadError = error;
-  }
 
   // ==========================================
   // CURRENCY FORMAT
@@ -123,19 +118,15 @@ document.addEventListener("DOMContentLoaded", () => {
     }, 2500);
   }
 
-  if (cartLoadError) {
-    console.error("Could not load the saved cart.", cartLoadError);
-    showToast(cartLoadError.message);
-  }
-
   // ==========================================
   // IMAGE ERROR HANDLING
   // ==========================================
 
   function handleImageErrors(container) {
     if (!elementExists(container)) return;
+    shop.handleProductImageErrors(container);
 
-    container.querySelectorAll("img").forEach(image => {
+    container.querySelectorAll("img:not([data-product-image])").forEach(image => {
       image.addEventListener("error", () => {
         image.classList.add("image-error");
         image.style.display = "none";
@@ -149,43 +140,44 @@ document.addEventListener("DOMContentLoaded", () => {
 
   function renderProducts() {
     if (!elementExists(productGrid)) return;
-
+    const storeClosed = shop.getSettings().storeStatus === "Closed";
     productGrid.innerHTML = products.map(product => `
       <article class="product-card">
 
         <div class="product-image">
 
           <img
-            src="${product.image}"
-            alt="${product.name}"
+            src="${escapeHTML(product.image || shop.productPlaceholder)}"
+            alt="${escapeHTML(product.name)}"
+            data-product-image
             loading="lazy"
           >
 
           <span class="product-tag">
-            ${product.tag}
+            ${escapeHTML(product.tag)}
           </span>
 
         </div>
 
         <div class="product-info">
 
-          <h3>${product.name}</h3>
+          <h3>${escapeHTML(product.name)}</h3>
 
           <p class="product-description">
-            ${product.description}
+            ${escapeHTML(product.description)}
           </p>
 
           <div class="product-variant">
             <label for="productSize${product.id}">Size</label>
             <select
               class="product-size"
-              id="productSize${product.id}"
+              id="productSize${escapeHTML(product.id)}"
               data-product-size="${product.id}"
-              aria-label="Choose a size for ${product.name}"
+              aria-label="Choose a size for ${escapeHTML(product.name)}"
             >
               <option value="" selected disabled>Choose size</option>
               ${product.sizes.map(size => `
-                <option value="${size}">${size}</option>
+                <option value="${escapeHTML(size)}">${escapeHTML(size)}</option>
               `).join("")}
             </select>
           </div>
@@ -198,9 +190,10 @@ document.addEventListener("DOMContentLoaded", () => {
 
             <button
               class="add-to-cart"
-              data-product-id="${product.id}"
+              data-product-id="${escapeHTML(product.id)}"
+              ${(storeClosed || Number(product.inventory) === 0) ? "disabled" : ""}
             >
-              Add to Cart
+              ${storeClosed ? "Store Closed" : Number(product.inventory) === 0 ? "Sold Out" : "Add to Cart"}
             </button>
 
           </div>
@@ -243,9 +236,9 @@ document.addEventListener("DOMContentLoaded", () => {
   // SAVE CART
   // ==========================================
 
-  function persistCart(nextCart) {
+  async function persistCart(nextCart) {
     try {
-      shop.saveCart(nextCart);
+      await shop.saveCart(nextCart);
       cart = nextCart;
       renderCart();
       return true;
@@ -260,18 +253,27 @@ document.addEventListener("DOMContentLoaded", () => {
   // ADD TO CART
   // ==========================================
 
-  function addToCart(productId, size) {
+  async function addToCart(productId, size) {
 
-    const product = products.find(item => item.id === productId);
+    if (shop.getSettings().storeStatus === "Closed") {
+      showToast("The store is currently closed and cannot accept orders.");
+      return;
+    }
+
+    const product = shop.getProduct(productId);
 
     if (!product) return;
+    if (Number(product.inventory) === 0) {
+      showToast("This item is currently out of stock.");
+      return;
+    }
     if (!product.sizes.includes(size)) {
       showToast("Choose a size before adding this item to your cart.");
       return;
     }
 
     const existingItem = cart.find(
-      item => item.id === productId && item.size === size
+      item => item.id === product.id && item.size === size
     );
     let nextCart;
 
@@ -289,7 +291,7 @@ document.addEventListener("DOMContentLoaded", () => {
       }];
     }
 
-    if (persistCart(nextCart)) {
+    if (await persistCart(nextCart)) {
       showToast(`${product.name} (${size}) added to your cart.`);
     }
   }
@@ -298,8 +300,7 @@ document.addEventListener("DOMContentLoaded", () => {
   // REMOVE FROM CART
   // ==========================================
 
-  function removeFromCart(productId, size) {
-
+  async function removeFromCart(productId, size) {
     return persistCart(cart.filter(
       item => item.id !== productId || item.size !== size
     ));
@@ -309,7 +310,7 @@ document.addEventListener("DOMContentLoaded", () => {
   // CHANGE QUANTITY
   // ==========================================
 
-  function changeQuantity(productId, size, change) {
+  async function changeQuantity(productId, size, change) {
 
     const item = cart.find(
       cartItem => cartItem.id === productId && cartItem.size === size
@@ -326,7 +327,7 @@ document.addEventListener("DOMContentLoaded", () => {
           : cartItem
       ));
 
-    persistCart(nextCart);
+    await persistCart(nextCart);
   }
 
   // ==========================================
@@ -344,9 +345,9 @@ document.addEventListener("DOMContentLoaded", () => {
 
       const product = shop.getProduct(item.id);
 
+      totalItems += item.quantity;
       if (!product) return;
 
-      totalItems += item.quantity;
       subtotal += product.price * item.quantity;
     });
 
@@ -374,14 +375,26 @@ document.addEventListener("DOMContentLoaded", () => {
 
       const product = shop.getProduct(item.id);
 
-      if (!product) return "";
+      if (!product) {
+        return `
+          <div class="cart-item cart-item-unavailable">
+            <img src="${escapeHTML(shop.productPlaceholder)}" alt="Product image unavailable" data-product-image>
+            <div>
+              <h3>Unavailable product</h3>
+              <p>This product was delisted or removed. Remove it before checkout.</p>
+              <button class="remove-item" data-action="remove" data-id="${escapeHTML(item.id)}" data-size="${escapeHTML(item.size)}">Remove</button>
+            </div>
+          </div>
+        `;
+      }
 
       return `
         <div class="cart-item">
 
           <img
-            src="${product.image}"
-            alt="${product.name}"
+            src="${escapeHTML(product.image || shop.productPlaceholder)}"
+            alt="${escapeHTML(product.name)}"
+            data-product-image
           >
 
           <div>
@@ -392,9 +405,15 @@ document.addEventListener("DOMContentLoaded", () => {
               ${formatPrice(product.price)} each
             </p>
 
-            <p class="cart-item-variant">
-              Size: ${escapeHTML(item.size)}
-            </p>
+            <label class="cart-item-variant">
+              Size:
+              <select data-cart-size="${escapeHTML(product.id)}" data-current-size="${escapeHTML(item.size)}" aria-label="Change size for ${escapeHTML(product.name)}">
+                <option value="" disabled ${product.sizes.includes(item.size) ? "" : "selected"}>Choose size</option>
+                ${product.sizes.map(size => `
+                  <option value="${escapeHTML(size)}" ${size === item.size ? "selected" : ""}>${escapeHTML(size)}</option>
+                `).join("")}
+              </select>
+            </label>
 
             <p class="cart-item-subtotal">
               Subtotal: ${formatPrice(product.price * item.quantity)}
@@ -491,17 +510,17 @@ document.addEventListener("DOMContentLoaded", () => {
   // ==========================================
 
   if (elementExists(productGrid)) {
-    productGrid.addEventListener("click", event => {
+    productGrid.addEventListener("click", async event => {
 
       const button = event.target.closest(".add-to-cart");
 
       if (!button) return;
 
-      const productId = Number(button.dataset.productId);
+      const productId = button.dataset.productId;
       const card = button.closest(".product-card");
       const sizeSelect = card?.querySelector(".product-size");
 
-      addToCart(productId, sizeSelect?.value);
+      await addToCart(productId, sizeSelect?.value);
     });
   }
 
@@ -510,29 +529,49 @@ document.addEventListener("DOMContentLoaded", () => {
   // ==========================================
 
   if (elementExists(cartItemsContainer)) {
-    cartItemsContainer.addEventListener("click", event => {
+    cartItemsContainer.addEventListener("click", async event => {
 
       const button = event.target.closest("button");
 
       if (!button) return;
 
-      const productId = Number(button.dataset.id);
+      const rawProductId = button.dataset.id;
+      const productId = /^\d+$/.test(rawProductId) ? Number(rawProductId) : rawProductId;
       const size = button.dataset.size;
       const action = button.dataset.action;
 
       if (action === "increase") {
-        changeQuantity(productId, size, 1);
+        await changeQuantity(productId, size, 1);
       }
 
       if (action === "decrease") {
-        changeQuantity(productId, size, -1);
+        await changeQuantity(productId, size, -1);
       }
 
       if (action === "remove") {
-        if (removeFromCart(productId, size)) {
+        if (await removeFromCart(productId, size)) {
           showToast("Item removed from your cart.");
         }
       }
+    });
+
+    cartItemsContainer.addEventListener("change", async event => {
+      const select = event.target.closest("[data-cart-size]");
+      if (!select || !select.value) return;
+      const rawProductId = select.dataset.cartSize;
+      const productId = /^\d+$/.test(rawProductId) ? Number(rawProductId) : rawProductId;
+      const previousSize = select.dataset.currentSize;
+      if (previousSize === select.value) return;
+      const existing = cart.find(item => item.id === productId && item.size === select.value);
+      let nextCart = cart.map(item => (
+        item.id === productId && item.size === previousSize
+          ? { ...item, size: select.value, quantity: item.quantity + (existing ? existing.quantity : 0) }
+          : item
+      ));
+      if (existing && existing.size !== previousSize) {
+        nextCart = nextCart.filter(item => item !== existing);
+      }
+      if (await persistCart(nextCart)) showToast("Cart size updated.");
     });
   }
 
@@ -543,6 +582,11 @@ document.addEventListener("DOMContentLoaded", () => {
   if (elementExists(checkoutButton)) {
     checkoutButton.addEventListener("click", () => {
 
+      if (shop.getSettings().storeStatus === "Closed") {
+        showToast("The store is currently closed and cannot accept orders.");
+        return;
+      }
+
       if (cart.length === 0) {
         showToast("Your cart is empty.");
         return;
@@ -552,15 +596,20 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
-  window.addEventListener("storage", event => {
-    if (event.key !== "aureaCart") return;
+  function applyStoreSettings() {
+    const settings = shop.applySettings();
+    const closed = settings.storeStatus === "Closed";
+    if (storeClosedNotice) storeClosedNotice.hidden = !closed;
+    if (checkoutButton) checkoutButton.disabled = closed;
+    if (productGrid) renderProducts();
+    if (cartItemsContainer) renderCart();
+  }
 
-    try {
+  window.addEventListener("aurea-storage-updated", event => {
+    if (event.detail?.key === shop.settingsKey) applyStoreSettings();
+    if (event.detail?.key === "aureaCart") {
       cart = shop.getCart();
       renderCart();
-    } catch (error) {
-      console.error("Could not refresh the saved cart.", error);
-      showToast(error.message);
     }
   });
 
@@ -588,7 +637,27 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   if (elementExists(accountButton)) {
-    accountButton.addEventListener("click", openAccount);
+    accountButton.addEventListener("click", async () => {
+      try {
+        const user = await shop.getCurrentUser();
+        if (user) await redirectAuthenticatedUser();
+        else openAccount();
+      } catch {
+        openAccount();
+      }
+    });
+
+    if (shop.isBackendConfigured()) {
+      try {
+        shop.onAuthStateChange((event, session) => {
+          if (["INITIAL_SESSION", "SIGNED_IN", "SIGNED_OUT", "TOKEN_REFRESHED", "USER_UPDATED"].includes(event)) {
+            accountButton.textContent = session?.user ? "My Account" : "Account";
+          }
+        });
+      } catch (error) {
+        console.error("Could not monitor the Supabase session.", error);
+      }
+    }
   }
 
   if (elementExists(closeAccountButton)) {
@@ -610,6 +679,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   const signInForm = document.getElementById("signInForm");
   const createAccountForm = document.getElementById("createAccountForm");
+  const resetPasswordForm = document.getElementById("resetPasswordForm");
   const signInTab = document.getElementById("signInTab");
   const createAccountTab = document.getElementById("createAccountTab");
   const createAccountLink = document.getElementById("createAccountLink");
@@ -623,21 +693,28 @@ document.addEventListener("DOMContentLoaded", () => {
 
   function showAccountMode(mode) {
     const creatingAccount = mode === "create";
+    const resettingPassword = mode === "reset";
 
     if (
       !elementExists(signInForm) ||
-      !elementExists(createAccountForm)
+      !elementExists(createAccountForm) ||
+      !elementExists(resetPasswordForm)
     ) return;
 
-    signInForm.hidden = creatingAccount;
+    signInForm.hidden = creatingAccount || resettingPassword;
     createAccountForm.hidden = !creatingAccount;
-    signInTab?.classList.toggle("active", !creatingAccount);
+    resetPasswordForm.hidden = !resettingPassword;
+    signInTab.hidden = resettingPassword;
+    createAccountTab.hidden = resettingPassword;
+    signInTab?.classList.toggle("active", !creatingAccount && !resettingPassword);
     createAccountTab?.classList.toggle("active", creatingAccount);
-    signInTab?.setAttribute("aria-pressed", String(!creatingAccount));
+    signInTab?.setAttribute("aria-pressed", String(!creatingAccount && !resettingPassword));
     createAccountTab?.setAttribute("aria-pressed", String(creatingAccount));
-    createAccountPrompt.hidden = creatingAccount;
+    createAccountPrompt.hidden = creatingAccount || resettingPassword;
     signInPrompt.hidden = !creatingAccount;
-    accountTitle.textContent = creatingAccount ? "Create Account" : "Sign In";
+    accountTitle.textContent = resettingPassword
+      ? "Reset Password"
+      : creatingAccount ? "Create Account" : "Sign In";
     accountMessage.textContent = "";
     accountMessage.classList.remove("error");
 
@@ -657,7 +734,27 @@ document.addEventListener("DOMContentLoaded", () => {
     accountMessage.classList.remove("error");
   });
 
-  function handleAccountSubmit(form, creatingAccount) {
+  function getAuthReturnDestination() {
+    const destination = new URLSearchParams(window.location.search).get("return");
+    return ["checkout.html", "customer.html"].includes(destination)
+      ? destination
+      : null;
+  }
+
+  async function redirectAuthenticatedUser() {
+    const profile = await shop.getCurrentProfile();
+    if (profile?.role === "admin") {
+      window.location.replace("admin.html");
+      return;
+    }
+    if (profile?.role === "customer") {
+      window.location.replace(getAuthReturnDestination() || "customer.html");
+      return;
+    }
+    throw new Error("Your account role could not be verified. Contact the store administrator.");
+  }
+
+  async function handleAccountSubmit(form, creatingAccount) {
     form.addEventListener("submit", event => {
       event.preventDefault();
       accountMessage.textContent = "";
@@ -681,9 +778,39 @@ document.addEventListener("DOMContentLoaded", () => {
         return;
       }
 
-      accountMessage.textContent = creatingAccount
-        ? "Your details are valid, but account creation is not active. Connect an authentication backend to create your account."
-        : "Your details are valid, but sign-in is not active. Connect an authentication backend to sign in.";
+      const email = String(new FormData(form).get("email")).trim();
+      const password = String(new FormData(form).get("password"));
+      const submit = async () => {
+        const submitButton = form.querySelector('[type="submit"]');
+        submitButton.disabled = true;
+        try {
+          if (creatingAccount) {
+            const result = await shop.signUp(
+              email,
+              password,
+              String(new FormData(form).get("name")).trim()
+            );
+            accountMessage.textContent = result.session
+              ? "Account created. You are signed in."
+              : "Account created. Check your email to confirm the address before signing in.";
+            if (result.session) {
+              await shop.loadCart();
+              await redirectAuthenticatedUser();
+            }
+          } else {
+            await shop.signIn(email, password);
+            await shop.loadCart();
+            accountMessage.textContent = "Signed in successfully.";
+            await redirectAuthenticatedUser();
+          }
+        } catch (error) {
+          accountMessage.textContent = error.message;
+          accountMessage.classList.add("error");
+        } finally {
+          submitButton.disabled = false;
+        }
+      };
+      submit();
     });
   }
 
@@ -694,6 +821,49 @@ document.addEventListener("DOMContentLoaded", () => {
   if (elementExists(createAccountForm)) {
     handleAccountSubmit(createAccountForm, true);
   }
+
+  document.getElementById("resetPasswordButton")?.addEventListener("click", async () => {
+    const email = document.getElementById("signInEmail").value.trim();
+    const emailInput = document.getElementById("signInEmail");
+    if (!emailInput.checkValidity() || !email) {
+      accountMessage.textContent = "Enter a valid email address first.";
+      accountMessage.classList.add("error");
+      emailInput.focus();
+      return;
+    }
+    try {
+      const redirectTo = new URL("index.html?auth=1&reset=1", window.location.href).href;
+      await shop.sendPasswordReset(email, redirectTo);
+      accountMessage.classList.remove("error");
+      accountMessage.textContent = "If an account exists for that email, a password reset link has been sent.";
+    } catch (error) {
+      accountMessage.textContent = error.message;
+      accountMessage.classList.add("error");
+    }
+  });
+
+  resetPasswordForm?.addEventListener("submit", async event => {
+    event.preventDefault();
+    const password = resetPasswordForm.elements.password.value;
+    const confirmation = resetPasswordForm.elements.confirmPassword.value;
+    if (!resetPasswordForm.reportValidity()) return;
+    if (password !== confirmation) {
+      accountMessage.textContent = "The new password and confirmation do not match.";
+      accountMessage.classList.add("error");
+      return;
+    }
+    try {
+      await shop.updatePassword(password);
+      resetPasswordForm.reset();
+      showAccountMode("sign-in");
+      accountMessage.classList.remove("error");
+      accountMessage.textContent = "Password updated. You can now sign in.";
+      window.history.replaceState(null, "", window.location.pathname);
+    } catch (error) {
+      accountMessage.textContent = error.message;
+      accountMessage.classList.add("error");
+    }
+  });
 
   // ==========================================
   // NEWSLETTER
@@ -716,7 +886,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
       if (elementExists(newsletterMessage)) {
         newsletterMessage.textContent =
-          "Thank you for your interest in AUREA BY BSL!";
+          `Thank you for your interest in ${shop.getSettings().companyName}!`;
       }
 
       newsletterEmail.value = "";
@@ -772,9 +942,36 @@ document.addEventListener("DOMContentLoaded", () => {
   // INITIALIZE
   // ==========================================
 
-  renderProducts();
   renderGallery();
-  renderCart();
+
+  async function initializeStore() {
+    if (!shop.isBackendConfigured()) {
+      supabaseStatusNotice.textContent =
+        `${shop.backendError()} The storefront is using default company settings and sample products; orders are unavailable until Supabase is configured.`;
+      try {
+        cart = await shop.loadCart();
+      } catch (error) {
+        showToast(error.message);
+      }
+      applyStoreSettings();
+      renderCart();
+      return;
+    }
+
+    try {
+      await shop.loadSettings();
+      await shop.loadProducts();
+      cart = await shop.loadCart();
+      supabaseStatusNotice.hidden = true;
+    } catch (error) {
+      supabaseStatusNotice.textContent = error.message;
+      console.error("Could not initialize the Supabase storefront.", error);
+    }
+    applyStoreSettings();
+    renderCart();
+  }
+
+  initializeStore();
 
   if (new URLSearchParams(window.location.search).get("cart") === "1") {
     openCart();
@@ -784,5 +981,11 @@ document.addEventListener("DOMContentLoaded", () => {
       `${window.location.pathname}${window.location.hash}`
     );
   }
+
+  const recoveryType = new URLSearchParams(window.location.hash.slice(1)).get("type");
+  if (new URLSearchParams(window.location.search).get("auth") === "1" || recoveryType === "recovery") {
+    openAccount();
+  }
+  if (recoveryType === "recovery") showAccountMode("reset");
 
 });

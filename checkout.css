@@ -1,7 +1,7 @@
 .checkout-page {
   min-height: 100vh;
   background:
-    radial-gradient(circle at 15% 0, rgba(232, 200, 76, 0.06), transparent 35%),
+    radial-gradient(circle at 15% 0, color-mix(in srgb, var(--checkout-accent, #e8c84c) 6%, transparent), transparent 35%),
     #11100d;
   color: #f8f6ef;
 }
@@ -17,7 +17,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 20px;
-  border-bottom: 1px solid rgba(232, 200, 76, 0.18);
+  border-bottom: 1px solid color-mix(in srgb, var(--checkout-accent, #e8c84c) 18%, transparent);
   background: rgba(17, 16, 13, 0.96);
 }
 
@@ -42,7 +42,7 @@
 
 .checkout-header-links a:hover,
 .checkout-back-link:hover {
-  color: #e8c84c;
+  color: var(--checkout-accent, #e8c84c);
 }
 
 .checkout-main {
@@ -57,7 +57,7 @@
 
 .checkout-eyebrow {
   margin-bottom: 10px;
-  color: #e8c84c;
+  color: var(--checkout-accent, #e8c84c);
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 2px;
@@ -86,8 +86,8 @@
 .checkout-notice {
   margin-bottom: 22px;
   padding: 13px 16px;
-  border: 1px solid rgba(232, 200, 76, 0.25);
-  background: rgba(232, 200, 76, 0.06);
+  border: 1px solid color-mix(in srgb, var(--checkout-accent, #e8c84c) 25%, transparent);
+  background: color-mix(in srgb, var(--checkout-accent, #e8c84c) 6%, transparent);
   color: #e5d1a0;
   font-size: 12px;
   line-height: 1.7;
@@ -110,7 +110,7 @@
 .checkout-confirmation-card {
   min-width: 0;
   padding: 24px;
-  border: 1px solid rgba(232, 200, 76, 0.18);
+  border: 1px solid color-mix(in srgb, var(--checkout-accent, #e8c84c) 18%, transparent);
   background: #191713;
 }
 
@@ -122,7 +122,7 @@
 }
 
 .checkout-panel-heading > span {
-  color: #e8c84c;
+  color: var(--checkout-accent, #e8c84c);
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 1px;
@@ -168,7 +168,7 @@
   width: 100%;
   min-width: 0;
   padding: 12px 13px;
-  border: 1px solid rgba(232, 200, 76, 0.2);
+  border: 1px solid color-mix(in srgb, var(--checkout-accent, #e8c84c) 20%, transparent);
   border-radius: 0;
   background: #25221c;
   color: #f8f6ef;
@@ -188,7 +188,7 @@
 .checkout-field input:focus,
 .checkout-field textarea:focus,
 .checkout-field select:focus {
-  outline: 2px solid #e8c84c;
+  outline: 2px solid var(--checkout-accent, #e8c84c);
   outline-offset: 2px;
 }
 
@@ -203,6 +203,10 @@
   gap: 14px;
   padding-bottom: 14px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.checkout-item-unavailable {
+  opacity: 0.78;
 }
 
 .checkout-item:last-child {
@@ -233,7 +237,7 @@
 }
 
 .checkout-item strong {
-  color: #f7df75;
+  color: var(--secondary-brand-color, #f7df75);
 }
 
 .checkout-back-link {
@@ -271,13 +275,13 @@
 .checkout-total-final {
   margin-top: 20px;
   padding-top: 18px;
-  border-top: 1px solid rgba(232, 200, 76, 0.2);
+  border-top: 1px solid color-mix(in srgb, var(--checkout-accent, #e8c84c) 20%, transparent);
   color: #f8f6ef;
   font-size: 14px;
 }
 
 .checkout-total-final strong {
-  color: #e8c84c;
+  color: var(--checkout-accent, #e8c84c);
   font-size: 18px;
 }
 
@@ -304,9 +308,9 @@
   justify-content: center;
   min-height: 46px;
   padding: 12px 20px;
-  border: 1px solid #e8c84c;
-  background: #e8c84c;
-  color: #211c0b;
+  border: 1px solid var(--button-color, var(--checkout-accent, #e8c84c));
+  background: var(--button-color, var(--checkout-accent, #e8c84c));
+  color: var(--button-text-color, #211c0b);
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.8px;
@@ -317,7 +321,7 @@
 
 .checkout-gold-button:hover {
   background: transparent;
-  color: #e8c84c;
+  color: var(--checkout-accent, #e8c84c);
 }
 
 .checkout-place-order {
@@ -329,7 +333,7 @@
 
 .checkout-empty {
   padding: 40px 24px;
-  border: 1px solid rgba(232, 200, 76, 0.18);
+  border: 1px solid color-mix(in srgb, var(--checkout-accent, #e8c84c) 18%, transparent);
   background: #191713;
   text-align: center;
 }
@@ -370,7 +374,7 @@
 .checkout-confirmation-card > strong {
   display: inline-block;
   margin-top: 5px;
-  color: #e8c84c;
+  color: var(--checkout-accent, #e8c84c);
   font-size: 18px;
   overflow-wrap: anywhere;
 }
@@ -393,7 +397,7 @@
 }
 
 .confirmation-delivery strong {
-  color: #f7df75;
+  color: var(--secondary-brand-color, #f7df75);
 }
 
 .confirmation-total {
@@ -406,7 +410,7 @@
 }
 
 .confirmation-total strong {
-  color: #e8c84c;
+  color: var(--checkout-accent, #e8c84c);
   font-size: 18px;
   white-space: nowrap;
 }

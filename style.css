@@ -207,9 +207,9 @@ input:focus-visible {
   justify-content: center;
   min-height: 46px;
   padding: 13px 25px;
-  background: var(--gold);
-  color: #211c0b;
-  border: 1px solid var(--gold);
+  background: var(--button-color, var(--gold));
+  color: var(--button-text-color, #211c0b);
+  border: 1px solid var(--button-color, var(--gold));
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 1.2px;
@@ -464,9 +464,9 @@ input:focus-visible {
 }
 
 .add-to-cart {
-  border: 1px solid var(--gold);
+  border: 1px solid var(--button-color, var(--gold));
   background: transparent;
-  color: var(--gold);
+  color: var(--button-color, var(--gold));
   padding: 10px 14px;
   font-size: 10px;
   letter-spacing: 0.8px;
@@ -475,8 +475,53 @@ input:focus-visible {
 }
 
 .add-to-cart:hover {
-  background: var(--gold);
-  color: var(--black);
+  background: var(--button-color, var(--gold));
+  color: var(--button-text-color, var(--black));
+}
+
+.add-to-cart:disabled,
+.checkout-button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.store-status-notice {
+  padding: 11px 16px;
+  background: #2a2115;
+  color: var(--gold-light);
+  text-align: center;
+  font-size: 13px;
+}
+
+.backend-status-notice {
+  margin: 0;
+  padding: 10px 16px;
+  background: #211f1a;
+  color: #e8c84c;
+  text-align: center;
+  font-size: 12px;
+}
+
+.backend-status-notice[hidden] {
+  display: none;
+}
+
+.company-social-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.company-social-links a,
+.footer-column > a[data-company-field] {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.company-social-links a:hover,
+.footer-column > a[data-company-field]:hover {
+  color: var(--gold);
 }
 
 /* Story */
@@ -735,6 +780,16 @@ input:focus-visible {
   gap: 15px;
   padding: 15px 0;
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.cart-item-unavailable {
+  opacity: 0.78;
+}
+
+.cart-item-unavailable p {
+  margin: 6px 0 10px;
+  color: var(--muted);
+  font-size: 11px;
 }
 
 .cart-item img {

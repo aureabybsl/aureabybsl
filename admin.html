@@ -11,15 +11,20 @@
 
 <body>
 
-  <div class="admin-layout">
+  <section class="admin-access-gate" id="adminAccessGate" role="status" aria-live="polite">
+    <h1>Verifying administrator access</h1>
+    <p id="adminAccessMessage">Checking your Supabase session and administrator role…</p>
+    <a href="index.html?auth=1&amp;return=admin.html">Sign in to continue</a>
+  </section>
+
+  <div class="admin-layout" id="adminLayout" hidden>
 
     <!-- SIDEBAR -->
 
     <aside class="admin-sidebar" id="adminSidebar" aria-hidden="false">
 
       <div class="admin-brand">
-        <h2>AUREA</h2>
-        <span>BY BSL</span>
+        <h2 data-company-name>AUREA BY BSL</h2>
         <p>ADMINISTRATION</p>
       </div>
 
@@ -46,12 +51,13 @@
         </button>
 
         <button class="admin-nav-item" data-page="settings">
-          Store Settings
+          Company Settings
         </button>
 
       </nav>
 
       <div class="admin-sidebar-footer">
+        <button type="button" id="adminLogout">Sign Out</button>
         <a href="index.html">← Back to Store</a>
       </div>
 
@@ -90,11 +96,13 @@
 
           <div>
             <strong>Administrator</strong>
-            <small>AUREA BY BSL</small>
+            <small data-company-name>AUREA BY BSL</small>
           </div>
         </div>
 
       </header>
+
+      <p class="admin-action-message" id="adminActionMessage" role="status" aria-live="polite"></p>
 
       <!-- DASHBOARD PAGE -->
 
@@ -109,7 +117,7 @@
 
           <article class="stat-card">
             <p>Total Sales</p>
-            <h3>₦0</h3>
+            <h3 data-company-price="0">₦0</h3>
             <span>Sales overview</span>
           </article>
 
@@ -156,8 +164,8 @@
 
               <tbody>
                 <tr>
-                  <td colspan="5" class="empty-table">
-                    No orders yet.
+                  <td colspan="5" class="empty-table" id="dashboardOrdersEmpty">
+                    Sign in to view Supabase orders.
                   </td>
                 </tr>
               </tbody>
@@ -182,14 +190,43 @@
               <span>Manage your fashion collection</span>
             </div>
 
-            <button class="admin-primary-button">
+            <button type="button" class="admin-primary-button" id="toggleNewProductForm">
               + Add Product
             </button>
           </div>
 
-          <p class="empty-section">
-            Your product management tools will appear here.
-          </p>
+          <form id="adminNewProductForm" class="admin-new-product-form" hidden>
+            <label>Product name<input name="name" required minlength="2" maxlength="120"></label>
+            <label>Description<input name="description" maxlength="500"></label>
+            <label>Price<input name="price" type="number" min="0" step="0.01" required></label>
+            <label class="product-image-upload">Product picture (JPG, JPEG, PNG or WEBP; max 5 MB)
+              <input name="image" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" required>
+            </label>
+            <div class="product-image-preview" id="newProductImagePreviewWrap" hidden>
+              <img id="newProductImagePreview" alt="New product image preview">
+              <div>
+                <strong id="newProductImageFilename"></strong>
+                <progress id="newProductImageProgress" max="100" value="0" hidden></progress>
+                <small id="newProductImageStatus" role="status" aria-live="polite"></small>
+              </div>
+            </div>
+            <label>Product tag<input name="tag" maxlength="40"></label>
+            <label>Sizes, comma-separated<input name="sizes" required placeholder="S, M, L, XL"></label>
+            <label>Starting inventory<input name="inventory" type="number" min="0" step="1" required></label>
+            <button class="admin-primary-button" type="submit">Create Product</button>
+            <button class="admin-secondary-button" type="button" id="cancelNewProduct">Cancel</button>
+          </form>
+
+          <div class="admin-table-wrapper">
+            <table class="admin-table">
+              <thead>
+                <tr><th>Product</th><th>Price</th><th>Inventory</th><th>Status</th><th>Save</th><th>Actions</th></tr>
+              </thead>
+              <tbody id="adminProductsBody">
+                <tr><td colspan="6" class="empty-table">Product data will load from Supabase.</td></tr>
+              </tbody>
+            </table>
+          </div>
 
         </div>
 
@@ -201,9 +238,16 @@
 
         <div class="admin-panel">
           <h2>Orders</h2>
-          <p class="empty-section">
-            Customer orders will appear here.
-          </p>
+          <div class="admin-table-wrapper">
+            <table class="admin-table">
+              <thead>
+                <tr><th>Order</th><th>Customer</th><th>Date</th><th>Amount</th><th>Status</th></tr>
+              </thead>
+              <tbody id="adminOrdersBody">
+                <tr><td colspan="5" class="empty-table">Sign in as an administrator to load orders.</td></tr>
+              </tbody>
+            </table>
+          </div>
         </div>
 
       </section>
@@ -227,9 +271,14 @@
 
         <div class="admin-panel">
           <h2>Inventory</h2>
-          <p class="empty-section">
-            Product stock management will appear here.
-          </p>
+          <div class="admin-table-wrapper">
+            <table class="admin-table">
+              <thead><tr><th>Product</th><th>Stock</th><th>Save</th></tr></thead>
+              <tbody id="adminInventoryBody">
+                <tr><td colspan="3" class="empty-table">Sign in as an administrator to manage stock.</td></tr>
+              </tbody>
+            </table>
+          </div>
         </div>
 
       </section>
@@ -239,10 +288,139 @@
       <section class="admin-page" id="settings">
 
         <div class="admin-panel">
-          <h2>Store Settings</h2>
-          <p class="empty-section">
-            Manage your store settings here.
+          <div class="settings-intro">
+            <h2>Company Settings</h2>
+            <p>Manage your storefront identity, operations and customer-facing details.</p>
+          </div>
+          <p class="settings-access-notice" id="settingsAccessNotice" role="status" aria-live="polite">
+            Supabase access will be verified before settings can be changed.
           </p>
+          <p class="settings-message" id="settingsMessage" role="status" aria-live="polite"></p>
+
+          <form id="companySettingsForm" class="company-settings-form">
+            <section class="settings-group">
+              <h3>Company Information</h3>
+              <div class="settings-fields">
+                <label>Company name
+                  <input name="companyName" required maxlength="100">
+                </label>
+                <label class="settings-wide">Business description
+                  <textarea name="businessDescription" rows="3" maxlength="500"></textarea>
+                </label>
+                <label>Business email
+                  <input type="email" name="businessEmail">
+                </label>
+                <label>Business phone number
+                  <input type="tel" name="businessPhone">
+                </label>
+                <label class="settings-wide">Business address
+                  <textarea name="businessAddress" rows="2"></textarea>
+                </label>
+                <label>WhatsApp contact number
+                  <input type="tel" name="whatsappNumber">
+                </label>
+              </div>
+            </section>
+
+            <section class="settings-group">
+              <h3>Store Settings</h3>
+              <div class="settings-fields">
+                <label>Store currency
+                  <input name="currency" required maxlength="3" pattern="[A-Za-z]{3}" aria-describedby="currencyHelp">
+                  <small id="currencyHelp">Use a three-letter currency code, for example NGN.</small>
+                </label>
+                <label>Currency symbol
+                  <input name="currencySymbol" required maxlength="6">
+                </label>
+                <label>Store timezone
+                  <input name="timezone" required placeholder="Africa/Lagos">
+                </label>
+                <label>Store language
+                  <input name="language" required maxlength="12" placeholder="en">
+                </label>
+                <label>Store status
+                  <select name="storeStatus">
+                    <option value="Open">Open</option>
+                    <option value="Closed">Closed</option>
+                  </select>
+                </label>
+                <label class="settings-wide">Announcement bar message
+                  <input name="announcementMessage" maxlength="180">
+                </label>
+                <label class="settings-checkbox">
+                  <input type="checkbox" name="announcementEnabled">
+                  Enable announcement bar
+                </label>
+              </div>
+            </section>
+
+            <section class="settings-group">
+              <h3>Delivery Settings</h3>
+              <div class="settings-fields">
+                <label>Delivery fee
+                  <input type="number" name="deliveryFee" min="0" step="0.01" required>
+                </label>
+                <label>Free delivery minimum order amount
+                  <input type="number" name="freeDeliveryMinimum" min="0" step="0.01" required>
+                </label>
+                <label>Estimated delivery time
+                  <input name="estimatedDeliveryTime" required maxlength="100">
+                </label>
+                <label class="settings-wide">Delivery availability message
+                  <textarea name="deliveryAvailabilityMessage" rows="2" maxlength="300"></textarea>
+                </label>
+              </div>
+            </section>
+
+            <section class="settings-group">
+              <h3>Social Media</h3>
+              <div class="settings-fields">
+                <label>Instagram URL
+                  <input type="url" name="instagramUrl" placeholder="https://instagram.com/">
+                </label>
+                <label>Facebook URL
+                  <input type="url" name="facebookUrl" placeholder="https://facebook.com/">
+                </label>
+                <label>TikTok URL
+                  <input type="url" name="tiktokUrl" placeholder="https://tiktok.com/">
+                </label>
+                <label>X / Twitter URL
+                  <input type="url" name="xUrl" placeholder="https://x.com/">
+                </label>
+              </div>
+            </section>
+
+            <section class="settings-group">
+              <h3>Store Appearance</h3>
+              <div class="settings-fields">
+                <label class="settings-upload">Company logo
+                  <input type="file" id="companyLogoUpload" accept="image/png,image/jpeg,image/webp">
+                  <small>PNG, JPEG or WebP. Maximum 1 MB.</small>
+                  <img class="settings-image-preview" id="companyLogoPreview" alt="Company logo preview">
+                </label>
+                <label class="settings-upload">Store banner or header image
+                  <input type="file" id="headerImageUpload" accept="image/png,image/jpeg,image/webp">
+                  <small>PNG, JPEG or WebP. Maximum 1 MB.</small>
+                  <img class="settings-image-preview settings-banner-preview" id="headerImagePreview" alt="Header image preview">
+                </label>
+                <label>Primary brand colour
+                  <input type="color" name="primaryColor">
+                </label>
+                <label>Secondary brand colour
+                  <input type="color" name="secondaryColor">
+                </label>
+                <label>Button colour
+                  <input type="color" name="buttonColor">
+                </label>
+              </div>
+            </section>
+
+            <div class="settings-actions">
+              <button type="submit" class="admin-primary-button">Save Settings</button>
+              <button type="button" class="admin-secondary-button" id="applySettingsButton">Apply Changes</button>
+              <button type="button" class="admin-reset-button" id="resetSettingsButton">Reset to Default</button>
+            </div>
+          </form>
         </div>
 
       </section>
@@ -251,6 +429,9 @@
 
   </div>
 
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+  <script src="supabase.js"></script>
+  <script src="shop-data.js"></script>
   <script src="admin.js"></script>
 
 </body>

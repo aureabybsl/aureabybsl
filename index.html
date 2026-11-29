@@ -25,7 +25,7 @@
 <body>
 
   <!-- Announcement bar -->
-  <div class="announcement-bar">
+  <div class="announcement-bar" data-company-announcement>
     African-inspired ready-to-wear ✨
   </div>
 
@@ -37,6 +37,7 @@
         src="assets/aurea-logo.png"
         alt="AUREA BY BSL"
         class="brand-logo"
+        data-company-logo
       >
     </a>
 
@@ -66,6 +67,13 @@
     </div>
 
   </header>
+
+  <p class="store-status-notice" id="storeClosedNotice" role="status" hidden>
+    This store is currently closed and cannot accept orders.
+  </p>
+  <p class="backend-status-notice" id="supabaseStatusNotice" role="status" aria-live="polite">
+    Checking store connection…
+  </p>
 
   <main>
 
@@ -98,6 +106,7 @@
         <img
           src="assets/story/african-chic.jpeg"
           alt="African-inspired contemporary fashion"
+          data-company-header-image
         >
       </div>
 
@@ -228,7 +237,7 @@
         <h2>The AUREA Woman</h2>
       </div>
 
-      <div class="inspiration-grid">
+      <div class="inspiration-grid" id="storyGallery">
 
         <img
           src="assets/story/african-woman.jpeg"
@@ -312,12 +321,10 @@
           src="assets/aurea-logo.png"
           alt="AUREA BY BSL"
           class="footer-logo"
+          data-company-logo
         >
 
-        <p>
-          African heritage.<br>
-          Modern elegance.
-        </p>
+        <p data-company-field="businessDescription">African heritage. Modern elegance.</p>
 
       </div>
 
@@ -334,12 +341,22 @@
         <a href="#newsletterForm">Contact</a>
         <a href="#shop">Shopping</a>
         <a href="#newsletterForm">Newsletter</a>
+        <a data-company-field="businessEmail" hidden></a>
+        <a data-company-field="businessPhone" hidden></a>
+        <a data-company-field="whatsappNumber" hidden>WhatsApp</a>
+        <p data-company-field="businessAddress" hidden></p>
+        <div class="company-social-links" aria-label="Social media">
+          <a data-company-social="instagramUrl" target="_blank" rel="noopener noreferrer" hidden>Instagram</a>
+          <a data-company-social="facebookUrl" target="_blank" rel="noopener noreferrer" hidden>Facebook</a>
+          <a data-company-social="tiktokUrl" target="_blank" rel="noopener noreferrer" hidden>TikTok</a>
+          <a data-company-social="xUrl" target="_blank" rel="noopener noreferrer" hidden>X</a>
+        </div>
       </div>
 
     </div>
 
     <div class="footer-bottom">
-      <p>© <span id="currentYear"></span> AUREA BY BSL. All rights reserved.</p>
+      <p>© <span id="currentYear"></span> <span data-company-name>AUREA BY BSL</span>. All rights reserved.</p>
       <p>Made with African heritage ✨</p>
     </div>
 
@@ -378,7 +395,7 @@
       </button>
 
       <p class="cart-note">
-        Shipping and delivery charges are calculated separately.
+        Delivery is calculated at checkout.
       </p>
 
     </div>
@@ -458,6 +475,9 @@
           <button type="submit" class="gold-button">
             Sign In
           </button>
+          <button type="button" class="account-text-link" id="resetPasswordButton">
+            Forgot password?
+          </button>
         </form>
 
         <form id="createAccountForm" novalidate hidden>
@@ -509,6 +529,28 @@
           </button>
         </form>
 
+        <form id="resetPasswordForm" novalidate hidden>
+          <label for="recoveryPassword">New Password</label>
+          <input
+            type="password"
+            id="recoveryPassword"
+            name="password"
+            autocomplete="new-password"
+            minlength="8"
+            required
+          >
+          <label for="recoveryPasswordConfirm">Confirm New Password</label>
+          <input
+            type="password"
+            id="recoveryPasswordConfirm"
+            name="confirmPassword"
+            autocomplete="new-password"
+            minlength="8"
+            required
+          >
+          <button type="submit" class="gold-button">Update Password</button>
+        </form>
+
         <p class="form-message" id="accountMessage" role="status" aria-live="polite"></p>
 
         <p class="account-switch-prompt" id="createAccountPrompt">
@@ -526,8 +568,7 @@
         </p>
 
         <p class="account-note">
-          Authentication is not connected yet. Your details are not sent or saved.
-          Configure an authentication backend to enable account creation and sign-in.
+          Accounts are handled by Supabase Auth. Passwords are never saved by this website.
         </p>
 
       </div>
@@ -539,6 +580,8 @@
   <!-- Toast -->
   <div class="toast" id="toast"></div>
 
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+  <script src="supabase.js"></script>
   <script src="shop-data.js"></script>
   <script src="script.js"></script>
 

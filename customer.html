@@ -13,7 +13,8 @@
 
   <header class="customer-header">
     <a href="index.html" class="customer-logo">
-      AUREA <span>BY BSL</span>
+      <img src="assets/aurea-logo.png" data-company-logo alt="AUREA BY BSL">
+      <span class="customer-company-name" data-company-name>AUREA BY BSL</span>
     </a>
 
     <div class="customer-header-actions">
@@ -26,7 +27,14 @@
     </div>
   </header>
 
-  <div class="customer-layout">
+  <section class="customer-auth-required" id="customerAuthRequired" hidden>
+    <h1>Sign in to your account</h1>
+    <p>Your profile and order history are private to your Supabase account.</p>
+    <p id="customerAuthMessage" role="status" aria-live="polite"></p>
+    <a class="customer-primary-button" href="index.html?auth=1&amp;return=customer.html">Sign In or Create Account</a>
+  </section>
+
+  <div class="customer-layout" id="customerLayout">
 
     <!-- CUSTOMER SIDEBAR -->
     <aside
@@ -191,8 +199,8 @@
           </div>
 
             <p class="customer-order-data-note">
-              Orders are stored in this browser only. Payment is not collected
-              here, and delivery charges are confirmed separately.
+              Orders are securely loaded from your Supabase account. Payment is
+              not collected here; payment remains unverified until a provider confirms it.
             </p>
 
           <div class="customer-orders-table-wrapper">
@@ -257,7 +265,9 @@
               <input type="email"
                      id="profileEmail"
                      name="email"
+                     readonly
                      required>
+              <small>Email is managed by Supabase Auth and cannot be changed here.</small>
             </div>
 
             <div class="customer-form-group">
@@ -265,6 +275,11 @@
               <input type="tel"
                      id="profilePhone"
                      name="phone">
+            </div>
+
+            <div class="customer-form-group full-width">
+              <label for="profileAddress">Default Delivery Address</label>
+              <textarea id="profileAddress" name="address" rows="3"></textarea>
             </div>
 
             <button type="submit" class="customer-primary-button">
@@ -417,6 +432,8 @@
          </div>
        </div>
 
+       <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+       <script src="supabase.js"></script>
        <script src="shop-data.js"></script>
   <script src="customer.js"></script>
 

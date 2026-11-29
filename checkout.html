@@ -15,7 +15,7 @@
 <body class="checkout-page">
   <header class="checkout-header">
     <a href="index.html" class="checkout-brand">
-      <img src="assets/aurea-logo.png" alt="AUREA BY BSL">
+      <img src="assets/aurea-logo.png" alt="AUREA BY BSL" data-company-logo>
     </a>
 
     <nav class="checkout-header-links" aria-label="Checkout navigation">
@@ -28,15 +28,20 @@
 
   <main class="checkout-main">
     <div class="checkout-page-heading">
-      <p class="checkout-eyebrow">AUREA BY BSL</p>
+      <p class="checkout-eyebrow" data-company-name>AUREA BY BSL</p>
       <h1>Checkout</h1>
       <p>Review your cart and provide your delivery details.</p>
     </div>
 
     <p class="checkout-notice" id="checkoutMessage" role="status" aria-live="polite">
-      Orders are saved in this browser only. Payment is not collected here,
-      and delivery charges will be confirmed by the store.
+      Checking your secure checkout connection…
     </p>
+
+    <div class="checkout-empty" id="checkoutAuthRequired" hidden>
+      <h2>Sign in to continue</h2>
+      <p>Your cart will be kept while you sign in.</p>
+      <a class="checkout-gold-button" href="index.html?auth=1&amp;return=checkout.html">Sign In or Create Account</a>
+    </div>
 
     <div class="checkout-empty" id="checkoutEmpty" hidden>
       <h2>Your cart is empty</h2>
@@ -139,7 +144,7 @@
 
         <div class="checkout-total-row">
           <span>Delivery</span>
-          <span>Confirmed by store</span>
+          <strong id="checkoutDeliveryFee">—</strong>
         </div>
 
         <div class="checkout-total-row checkout-total-final">
@@ -148,8 +153,7 @@
         </div>
 
         <p class="checkout-shipping-note">
-          The total shown is for items only. Delivery charges are not included
-          and will be confirmed by the store.
+          <span id="checkoutDeliveryNote"></span>
         </p>
 
         <p class="checkout-error" id="checkoutError" role="alert" aria-live="assertive"></p>
@@ -169,8 +173,8 @@
       <p class="checkout-eyebrow">ORDER RECEIVED</p>
       <h1>Thank you for your order.</h1>
       <p class="checkout-confirmation-lead">
-        This is a browser-only order record. It is not a payment confirmation
-        or a secure order submission.
+        Your order has been securely submitted. Payment is not collected here;
+        the order remains unpaid until a payment provider confirms it.
       </p>
 
       <div class="checkout-confirmation-card">
@@ -193,7 +197,7 @@
       </div>
 
       <div class="confirmation-total">
-        <span>Items total (delivery quoted separately)</span>
+        <span>Order total (delivery included)</span>
         <strong id="confirmationTotal"></strong>
       </div>
 
@@ -208,6 +212,8 @@
     </section>
   </main>
 
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+  <script src="supabase.js"></script>
   <script src="shop-data.js"></script>
   <script src="checkout.js"></script>
 </body>

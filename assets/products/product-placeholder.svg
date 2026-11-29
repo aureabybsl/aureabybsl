@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 400" role="img" aria-label="Product image unavailable">
+  <rect width="320" height="400" fill="#171717"/>
+  <path d="M92 250h136l-13-118h-22v-18c0-18-14-32-33-32s-33 14-33 32v18h-22l-13 118zm57-136c0-6 5-11 11-11s11 5 11 11v18h-22v-18zm-37 38h96l8 78H104l8-78z" fill="#c6a15b"/>
+  <text x="160" y="300" fill="#e5d1a0" font-family="Georgia,serif" font-size="21" text-anchor="middle" letter-spacing="3">AUREA</text>
+  <text x="160" y="326" fill="#e5d1a0" font-family="Arial,sans-serif" font-size="10" text-anchor="middle" letter-spacing="2">IMAGE UNAVAILABLE</text>
+</svg>
