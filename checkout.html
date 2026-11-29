@@ -96,15 +96,60 @@
             </div>
 
             <div class="checkout-field full-width">
-              <label for="checkoutAddress">Delivery Address</label>
+              <label for="checkoutAddress">Street Address</label>
               <textarea
                 id="checkoutAddress"
                 name="address"
                 autocomplete="street-address"
                 rows="4"
-                minlength="8"
+                minlength="5"
                 required
               ></textarea>
+            </div>
+
+            <div class="checkout-field">
+              <label for="checkoutCity">City</label>
+              <input id="checkoutCity" name="city" autocomplete="address-level2" minlength="2" required>
+            </div>
+
+            <div class="checkout-field">
+              <label for="checkoutRegion">State or Province</label>
+              <input id="checkoutRegion" name="region" list="nigerianStates" autocomplete="address-level1" minlength="2" required>
+              <datalist id="nigerianStates">
+                <option value="Abia"><option value="Adamawa"><option value="Akwa Ibom">
+                <option value="Anambra"><option value="Bauchi"><option value="Bayelsa">
+                <option value="Benue"><option value="Borno"><option value="Cross River">
+                <option value="Delta"><option value="Ebonyi"><option value="Edo">
+                <option value="Ekiti"><option value="Enugu"><option value="FCT Abuja">
+                <option value="Gombe"><option value="Imo"><option value="Jigawa">
+                <option value="Kaduna"><option value="Kano"><option value="Katsina">
+                <option value="Kebbi"><option value="Kogi"><option value="Kwara">
+                <option value="Lagos"><option value="Nasarawa"><option value="Niger">
+                <option value="Ogun"><option value="Ondo"><option value="Osun">
+                <option value="Oyo"><option value="Plateau"><option value="Rivers">
+                <option value="Sokoto"><option value="Taraba"><option value="Yobe">
+                <option value="Zamfara">
+              </datalist>
+            </div>
+
+            <div class="checkout-field">
+              <label for="checkoutPostalCode">Postal Code <span>(if applicable)</span></label>
+              <input id="checkoutPostalCode" name="postalCode" autocomplete="postal-code" maxlength="50">
+            </div>
+
+            <div class="checkout-field">
+              <label for="checkoutCountry">Country</label>
+              <input
+                id="checkoutCountry"
+                name="country"
+                list="deliveryCountries"
+                autocomplete="country-name"
+                value="Nigeria"
+                required
+              >
+              <datalist id="deliveryCountries">
+                <option value="Nigeria"></option>
+              </datalist>
             </div>
 
             <div class="checkout-field full-width">
@@ -113,6 +158,7 @@
                 <option value="" selected disabled>Choose a delivery method</option>
                 <option value="Standard delivery">Standard delivery</option>
                 <option value="Express delivery">Express delivery</option>
+                <option value="International shipping">International shipping</option>
               </select>
             </div>
           </div>
@@ -143,7 +189,7 @@
         </div>
 
         <div class="checkout-total-row">
-          <span>Delivery</span>
+          <span>Shipping fee</span>
           <strong id="checkoutDeliveryFee">—</strong>
         </div>
 
@@ -159,12 +205,12 @@
         <p class="checkout-error" id="checkoutError" role="alert" aria-live="assertive"></p>
 
         <button class="checkout-gold-button checkout-place-order" type="submit">
-          Place Order
+          Continue to Secure Payment
         </button>
 
         <p class="checkout-payment-note">
-          No payment is taken on this page. Payment status remains unpaid until
-          a payment provider or secure backend confirms it.
+          You will complete payment securely on Monnify. Your order is marked
+          paid only after the server verifies the transaction.
         </p>
       </aside>
     </form>
@@ -173,8 +219,8 @@
       <p class="checkout-eyebrow">ORDER RECEIVED</p>
       <h1>Thank you for your order.</h1>
       <p class="checkout-confirmation-lead">
-        Your order has been securely submitted. Payment is not collected here;
-        the order remains unpaid until a payment provider confirms it.
+        Your order details are saved. Payment status below is updated only after
+        secure server-side verification.
       </p>
 
       <div class="checkout-confirmation-card">
@@ -192,14 +238,20 @@
         <p id="confirmationCustomer"></p>
         <p id="confirmationAddress"></p>
         <p id="confirmationDeliveryMethod"></p>
-        <p>Payment status: <strong>Not paid</strong></p>
+        <p>Payment status: <strong id="confirmationPaymentStatus">PENDING</strong></p>
         <p>Delivery status: <strong>Awaiting store confirmation</strong></p>
       </div>
 
       <div class="confirmation-total">
-        <span>Order total (delivery included)</span>
+        <span id="confirmationTotalLabel">Amount paid at checkout</span>
         <strong id="confirmationTotal"></strong>
       </div>
+      <p class="checkout-shipping-note" id="confirmationShippingFee"></p>
+      <p class="checkout-shipping-note" id="confirmationShippingNote"></p>
+      <button class="checkout-gold-button" id="verifyPaymentButton" type="button" hidden>
+        Check Payment Status
+      </button>
+      <p class="checkout-payment-note" id="verificationMessage" role="status" aria-live="polite"></p>
 
       <div class="checkout-confirmation-actions">
         <a class="checkout-gold-button" href="customer.html?section=orders">

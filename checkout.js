@@ -10,6 +10,9 @@ document.addEventListener("DOMContentLoaded", () => {
   const checkoutDeliveryFee = document.getElementById("checkoutDeliveryFee");
   const checkoutTotal = document.getElementById("checkoutTotal");
   const checkoutDeliveryNote = document.getElementById("checkoutDeliveryNote");
+  const checkoutCountry = document.getElementById("checkoutCountry");
+  const checkoutRegion = document.getElementById("checkoutRegion");
+  const deliveryCountries = document.getElementById("deliveryCountries");
   const checkoutError = document.getElementById("checkoutError");
   const checkoutMessage = document.getElementById("checkoutMessage");
   const checkoutCartCount = document.getElementById("checkoutCartCount");
@@ -20,11 +23,18 @@ document.addEventListener("DOMContentLoaded", () => {
   const confirmationAddress = document.getElementById("confirmationAddress");
   const confirmationDeliveryMethod = document.getElementById("confirmationDeliveryMethod");
   const confirmationTotal = document.getElementById("confirmationTotal");
+  const confirmationPaymentStatus = document.getElementById("confirmationPaymentStatus");
+  const confirmationTotalLabel = document.getElementById("confirmationTotalLabel");
+  const confirmationShippingFee = document.getElementById("confirmationShippingFee");
+  const confirmationShippingNote = document.getElementById("confirmationShippingNote");
+  const verifyPaymentButton = document.getElementById("verifyPaymentButton");
+  const verificationMessage = document.getElementById("verificationMessage");
 
   let cart = [];
   let settings = shop.getSettings();
   let customerProfile = null;
   let submitting = false;
+  let confirmingOrderNumber = "";
 
   function applyStoreSettings() {
     settings = shop.applySettings();
@@ -47,6 +57,70 @@ document.addEventListener("DOMContentLoaded", () => {
 
   function updateCartCount() {
     checkoutCartCount.textContent = cart.reduce((count, item) => count + item.quantity, 0);
+  }
+
+  function isNigeria(value) {
+    return ["nigeria", "federal republic of nigeria"].includes(
+      String(value || "").trim().toLowerCase()
+    );
+  }
+
+  function classifyDelivery(subtotal) {
+    const country = checkoutCountry.value.trim();
+    if (!country) return { zone: null, supported: false, error: "Enter a destination country." };
+
+    if (isNigeria(country)) {
+      const region = checkoutRegion.value.trim().toLowerCase();
+      const isDelta = ["delta", "delta state"].includes(region);
+      const fee = isDelta ? settings.deltaDeliveryFee : settings.otherNigeriaDeliveryFee;
+      if (region.length < 2) {
+        return { zone: isDelta ? "delta_nigeria" : "other_nigeria", supported: false, error: "Enter a Nigerian state or province." };
+      }
+      if (fee === null || !Number.isFinite(Number(fee))) {
+        return {
+          zone: isDelta ? "delta_nigeria" : "other_nigeria",
+          supported: false,
+          error: `Delivery fee not configured for ${isDelta ? "Delta State" : "other Nigerian states"}.`
+        };
+      }
+      const freeDomestic = settings.domesticFreeDeliveryEnabled &&
+        settings.domesticFreeDeliveryMinimum !== null &&
+        Number.isFinite(Number(settings.domesticFreeDeliveryMinimum)) &&
+        subtotal >= Number(settings.domesticFreeDeliveryMinimum);
+      return {
+        zone: isDelta ? "delta_nigeria" : "other_nigeria",
+        supported: true,
+        fee: freeDomestic ? 0 : Number(fee),
+        freeDomestic,
+        country
+      };
+    }
+
+    const allowedCountries = Array.isArray(settings.internationalShippingCountries)
+      ? settings.internationalShippingCountries
+      : [];
+    const countryAllowed = allowedCountries.some(
+      name => String(name).trim().toLowerCase() === country.toLowerCase()
+    );
+    if (!settings.internationalShippingEnabled || !countryAllowed) {
+      return {
+        zone: "international",
+        supported: false,
+        error: "International delivery is not currently available to this destination."
+      };
+    }
+    return { zone: "international", supported: true, fee: null, country };
+  }
+
+  function updateCountrySuggestions() {
+    const countries = Array.isArray(settings.internationalShippingCountries)
+      ? settings.internationalShippingCountries
+      : [];
+    deliveryCountries.replaceChildren(new Option("Nigeria", "Nigeria"));
+    countries.forEach(country => {
+      if (String(country).trim().toLowerCase() === "nigeria") return;
+      deliveryCountries.append(new Option(String(country), String(country)));
+    });
   }
 
   function renderCart() {
@@ -106,21 +180,47 @@ document.addEventListener("DOMContentLoaded", () => {
       if (!product) return sum;
       return sum + product.price * item.quantity;
     }, 0);
-    const deliveryFee = subtotal >= Number(settings.freeDeliveryMinimum)
-      ? 0
-      : Number(settings.deliveryFee);
-
+    const delivery = classifyDelivery(subtotal);
     checkoutSubtotal.textContent = shop.formatPrice(subtotal);
-    checkoutDeliveryFee.textContent = deliveryFee === 0 ? "Free" : shop.formatPrice(deliveryFee);
-    checkoutTotal.textContent = shop.formatPrice(subtotal + deliveryFee);
-    checkoutDeliveryNote.textContent =
-      `${settings.deliveryAvailabilityMessage} Estimated delivery: ${settings.estimatedDeliveryTime}. ` +
-      (deliveryFee === 0
-        ? "Your order qualifies for free delivery."
-        : `Free delivery on orders of ${shop.formatPrice(settings.freeDeliveryMinimum)} or more.`);
+    const method = checkoutForm.elements.deliveryMethod;
+    if (delivery.zone === "international") {
+      method.value = "International shipping";
+      method.disabled = true;
+    } else if (method.value === "International shipping" || !method.value) {
+      method.value = "Standard delivery";
+      method.disabled = false;
+    } else {
+      method.disabled = false;
+    }
+
+    if (!delivery.supported) {
+      checkoutDeliveryFee.textContent = delivery.error?.startsWith("Delivery fee not configured")
+        ? "Not configured"
+        : "Unavailable";
+      checkoutTotal.textContent = "—";
+      checkoutDeliveryNote.textContent = delivery.error || "";
+    } else if (delivery.zone === "international") {
+      checkoutDeliveryFee.textContent = "To be confirmed";
+      checkoutTotal.textContent = shop.formatPrice(subtotal);
+      checkoutDeliveryNote.textContent =
+        "Your product payment does not include international delivery. We will calculate the shipping fee based on your destination country and send you a separate shipping quote with payment instructions through your AUREA BY BSL account and email. The checkout total is for products only; international shipping will be charged separately.";
+    } else {
+      checkoutDeliveryFee.textContent = delivery.freeDomestic
+        ? "Free delivery"
+        : shop.formatPrice(delivery.fee);
+      checkoutTotal.textContent = shop.formatPrice(subtotal + delivery.fee);
+      checkoutDeliveryNote.textContent = delivery.freeDomestic
+        ? `${settings.deliveryAvailabilityMessage} Your order qualifies for configured domestic free delivery.`
+        : `${settings.deliveryAvailabilityMessage} Estimated delivery: ${settings.estimatedDeliveryTime}.`;
+    }
+
+    const invalidAddress = !delivery.supported;
+    submitButton.disabled = settings.storeStatus === "Closed" || invalidSize || invalidAddress;
+    if (!invalidSize && delivery.error) checkoutError.textContent = delivery.error;
   }
 
   function showConfirmation(order, cartClearWarning = "") {
+    confirmingOrderNumber = order.orderNumber;
     confirmationOrderNumber.textContent = order.orderNumber;
     confirmationItems.innerHTML = order.items.map(item => `
       <div class="checkout-confirmation-item">
@@ -132,17 +232,83 @@ document.addEventListener("DOMContentLoaded", () => {
       `${order.customer.name} · ${order.customer.email} · ${order.customer.phone}`;
     confirmationAddress.textContent = order.customer.address;
     confirmationDeliveryMethod.textContent = `Delivery method: ${order.customer.deliveryMethod}`;
-    confirmationTotal.textContent = shop.formatOrderPrice(order, order.total);
+    const international = order.deliveryZone === "international";
+    confirmationTotalLabel.textContent = international
+      ? "Product payment (shipping charged separately)"
+      : "Order total (delivery included)";
+    confirmationTotal.textContent = shop.formatOrderPrice(
+      order,
+      order.productPaymentAmount ?? order.total
+    );
+    confirmationShippingFee.textContent = international
+      ? `Shipping fee: ${order.shippingFee === null
+        ? "To be confirmed"
+        : `${order.shippingFee} ${order.shippingFeeCurrency}`}`
+      : `Shipping fee: ${order.deliveryFee === 0
+        ? "Free delivery"
+        : shop.formatOrderPrice(order, order.deliveryFee)}`;
+    confirmationShippingNote.textContent = international
+      ? paymentStatusFor(order) === "PAID"
+        ? "Order received. Your international shipping fee is pending confirmation."
+        : "Your product payment does not include international delivery. A separate shipping quote will follow after product payment is confirmed."
+      : "";
+    const paymentStatus = String(order.paymentStatus || "PENDING").toUpperCase();
+    confirmationPaymentStatus.textContent = paymentStatus;
+    verifyPaymentButton.hidden = paymentStatus !== "PENDING";
     checkoutForm.hidden = true;
     checkoutEmpty.hidden = true;
     checkoutAuthRequired.hidden = true;
     confirmation.hidden = false;
     checkoutMessage.textContent = cartClearWarning
-      ? `Order submitted securely, but your cart could not be cleared: ${cartClearWarning}`
-      : "Order submitted securely to Supabase. Payment has not been made or verified.";
+      ? `Your order is saved, but your cart could not be cleared: ${cartClearWarning}`
+      : international && paymentStatus === "PAID"
+        ? `Order received. Your international shipping fee is pending confirmation.`
+        : `Order ${order.orderNumber} payment status: ${paymentStatus}.`;
     document.title = `Order ${order.orderNumber} | ${settings.companyName}`;
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
+
+  function paymentStatusFor(order) {
+    return String(order.paymentStatus || "PENDING").toUpperCase();
+  }
+
+  function getCheckoutIdempotencyKey() {
+    const storageKey = "aureaCheckoutIdempotencyKey";
+    let key = window.sessionStorage.getItem(storageKey);
+    if (!key) {
+      if (!window.crypto?.randomUUID) {
+        throw new Error("Secure checkout is unavailable in this browser. Please use an up-to-date browser.");
+      }
+      key = window.crypto.randomUUID();
+      window.sessionStorage.setItem(storageKey, key);
+    }
+    return key;
+  }
+
+  verifyPaymentButton.addEventListener("click", async () => {
+    if (!confirmingOrderNumber || verifyPaymentButton.disabled) return;
+    verifyPaymentButton.disabled = true;
+    verificationMessage.textContent = "Checking the payment status securely…";
+    try {
+      await shop.verifyMonnifyPayment(confirmingOrderNumber);
+      const orders = await shop.loadOrders();
+      const order = orders.find(item => item.orderNumber === confirmingOrderNumber);
+      if (!order) throw new Error("The verified order could not be loaded from your account.");
+      showConfirmation(order);
+      verificationMessage.textContent = `Payment status confirmed by the secure backend: ${order.paymentStatus}.`;
+    } catch (error) {
+      verificationMessage.textContent = error.message;
+    } finally {
+      verifyPaymentButton.disabled = false;
+    }
+  });
+
+  [checkoutCountry, checkoutRegion].forEach(field => {
+    field.addEventListener("input", () => {
+      checkoutError.textContent = "";
+      renderCart();
+    });
+  });
 
   checkoutForm.addEventListener("submit", async event => {
     event.preventDefault();
@@ -169,28 +335,47 @@ document.addEventListener("DOMContentLoaded", () => {
       if (cart.length === 0) throw new Error("Your cart is empty.");
 
       const formData = new FormData(checkoutForm);
+      const delivery = classifyDelivery(cart.reduce((sum, item) => {
+        const product = shop.getProduct(item.id);
+        return product ? sum + product.price * item.quantity : sum;
+      }, 0));
+      if (!delivery.supported) {
+        throw new Error(delivery.error || "Delivery is not available for this address.");
+      }
       const details = {
         name: String(formData.get("name")).trim(),
         email: String(formData.get("email")).trim(),
         phone: String(formData.get("phone")).trim(),
         address: String(formData.get("address")).trim(),
-        deliveryMethod: String(formData.get("deliveryMethod")),
+        city: String(formData.get("city")).trim(),
+        region: String(formData.get("region")).trim(),
+        postalCode: String(formData.get("postalCode")).trim(),
+        country: String(formData.get("country")).trim(),
+        deliveryMethod: delivery.zone === "international"
+          ? "International shipping"
+          : String(formData.get("deliveryMethod")),
         items: cart
       };
-      const order = await shop.placeOrder(details);
-      let cartClearWarning = "";
+      const payment = await shop.createMonnifyPayment(
+        details,
+        getCheckoutIdempotencyKey(),
+        window.location.href
+      );
+      const checkoutUrl = new URL(payment.checkoutUrl);
+      if (
+        checkoutUrl.protocol !== "https:" ||
+        !checkoutUrl.hostname.endsWith(".monnify.com")
+      ) {
+        throw new Error("The payment provider returned an invalid checkout address.");
+      }
       try {
         cart = await shop.saveCart([]);
         updateCartCount();
       } catch (error) {
-        cartClearWarning = error.message;
+        console.error("The order was started, but the cart could not be cleared.", error);
       }
-      window.history.replaceState(
-        null,
-        "",
-        `${window.location.pathname}?order=${encodeURIComponent(order.orderNumber)}`
-      );
-      showConfirmation(order, cartClearWarning);
+      window.sessionStorage.removeItem("aureaCheckoutIdempotencyKey");
+      window.location.assign(checkoutUrl.toString());
     } catch (error) {
       console.error("Could not submit the Supabase order.", error);
       checkoutError.textContent = `${error.message} Your cart has not been cleared.`;
@@ -201,8 +386,12 @@ document.addEventListener("DOMContentLoaded", () => {
           const product = shop.getProduct(item.id);
           return !product || !product.sizes.includes(item.size);
         });
+        const delivery = classifyDelivery(cart.reduce((sum, item) => {
+          const product = shop.getProduct(item.id);
+          return product ? sum + product.price * item.quantity : sum;
+        }, 0));
         checkoutForm.querySelector('[type="submit"]').disabled =
-          settings.storeStatus === "Closed" || invalidSize;
+            settings.storeStatus === "Closed" || invalidSize || !delivery.supported;
       }
     }
   });
@@ -236,6 +425,7 @@ document.addEventListener("DOMContentLoaded", () => {
     try {
       if (!shop.isBackendConfigured()) throw new Error(shop.backendError());
       await shop.loadSettings();
+      updateCountrySuggestions();
       await shop.loadProducts();
       cart = await shop.loadCart();
       const user = await shop.getCurrentUser();
@@ -258,10 +448,28 @@ document.addEventListener("DOMContentLoaded", () => {
 
       const requestedOrder = new URLSearchParams(window.location.search).get("order");
       if (requestedOrder) {
-        const previousOrders = await shop.loadOrders();
-        const order = previousOrders.find(item => item.orderNumber === requestedOrder);
-        if (order) showConfirmation(order);
-        else checkoutMessage.textContent = "That order reference is not available in your account.";
+        let previousOrders = await shop.loadOrders();
+        let order = previousOrders.find(item => item.orderNumber === requestedOrder);
+        if (order) {
+          if (new URLSearchParams(window.location.search).get("payment") === "return") {
+            try {
+              await shop.verifyMonnifyPayment(requestedOrder);
+              previousOrders = await shop.loadOrders();
+              const verifiedOrder = previousOrders.find(item => item.orderNumber === requestedOrder);
+              if (!verifiedOrder) {
+                throw new Error("The verified order could not be loaded from your account.");
+              }
+              order = verifiedOrder;
+              verificationMessage.textContent = `Payment status confirmed by the secure backend: ${order.paymentStatus}.`;
+            } catch (error) {
+              verificationMessage.textContent =
+                `We could not verify the payment yet. ${error.message}`;
+            }
+          }
+          showConfirmation(order);
+        } else {
+          checkoutMessage.textContent = "That order reference is not available in your account.";
+        }
       }
     } catch (error) {
       console.error("Checkout could not initialize.", error);

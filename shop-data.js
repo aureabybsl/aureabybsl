@@ -25,6 +25,12 @@
     announcementEnabled: true,
     deliveryFee: 2500,
     freeDeliveryMinimum: 100000,
+    deltaDeliveryFee: null,
+    otherNigeriaDeliveryFee: null,
+    domesticFreeDeliveryEnabled: false,
+    domesticFreeDeliveryMinimum: null,
+    internationalShippingEnabled: false,
+    internationalShippingCountries: [],
     estimatedDeliveryTime: "3–5 business days",
     deliveryAvailabilityMessage: "Delivery is available across Nigeria.",
     instagramUrl: "",
@@ -121,6 +127,18 @@
       announcementEnabled: row.announcement_enabled,
       deliveryFee: Number(row.delivery_fee),
       freeDeliveryMinimum: Number(row.free_delivery_minimum),
+      deltaDeliveryFee: row.delta_delivery_fee === null ? null : Number(row.delta_delivery_fee),
+      otherNigeriaDeliveryFee: row.other_nigeria_delivery_fee === null
+        ? null
+        : Number(row.other_nigeria_delivery_fee),
+      domesticFreeDeliveryEnabled: Boolean(row.domestic_free_delivery_enabled),
+      domesticFreeDeliveryMinimum: row.domestic_free_delivery_minimum === null
+        ? null
+        : Number(row.domestic_free_delivery_minimum),
+      internationalShippingEnabled: Boolean(row.international_shipping_enabled),
+      internationalShippingCountries: Array.isArray(row.international_shipping_countries)
+        ? row.international_shipping_countries
+        : [],
       estimatedDeliveryTime: row.estimated_delivery_time,
       deliveryAvailabilityMessage: row.delivery_availability_message,
       instagramUrl: row.instagram_url,
@@ -152,6 +170,12 @@
       announcement_enabled: settings.announcementEnabled,
       delivery_fee: settings.deliveryFee,
       free_delivery_minimum: settings.freeDeliveryMinimum,
+      delta_delivery_fee: settings.deltaDeliveryFee,
+      other_nigeria_delivery_fee: settings.otherNigeriaDeliveryFee,
+      domestic_free_delivery_enabled: settings.domesticFreeDeliveryEnabled,
+      domestic_free_delivery_minimum: settings.domesticFreeDeliveryMinimum,
+      international_shipping_enabled: settings.internationalShippingEnabled,
+      international_shipping_countries: settings.internationalShippingCountries,
       estimated_delivery_time: settings.estimatedDeliveryTime,
       delivery_availability_message: settings.deliveryAvailabilityMessage,
       instagram_url: settings.instagramUrl,
@@ -416,11 +440,23 @@
     const user = await getCurrentUser();
     if (!user) return null;
 
-    const { data, error } = await client
+    let { data, error } = await client
       .from("profiles")
-      .select("id,email,full_name,phone,address,role")
+      .select("id,email,full_name,phone,address,role,customer_reference")
       .eq("id", user.id)
       .single();
+
+    if (
+      error &&
+      (error.code === "42703" || error.code === "PGRST204") &&
+      error.message?.includes("customer_reference")
+    ) {
+      ({ data, error } = await client
+        .from("profiles")
+        .select("id,email,full_name,phone,address,role")
+        .eq("id", user.id)
+        .single());
+    }
 
     if (error) throw new Error(`Could not load the customer profile: ${error.message}`);
     return data;
@@ -544,12 +580,34 @@
         subtotal: Number(item.subtotal)
       })),
       subtotal: Number(row.subtotal),
-      deliveryFee: Number(row.delivery_fee),
+      deliveryFee: row.delivery_fee === null ? null : Number(row.delivery_fee),
       total: Number(row.total),
       currency: row.currency,
       currencySymbol: row.currency_symbol,
       paymentStatus: row.payment_status,
-      deliveryStatus: row.delivery_status
+      deliveryStatus: row.delivery_status,
+      paymentReference: row.payment_reference || "",
+      transactionReference: row.transaction_reference || "",
+      deliveryZone: row.delivery_zone || "legacy",
+      deliveryCountry: row.delivery_country || "",
+      deliveryCity: row.delivery_city || "",
+      deliveryRegion: row.delivery_region || "",
+      deliveryPostalCode: row.delivery_postal_code || "",
+      productSubtotal: Number(row.product_subtotal ?? row.subtotal),
+      productPaymentAmount: Number(row.product_payment_amount ?? row.total),
+      finalOrderAmount: row.final_order_amount === null
+        ? null
+        : Number(row.final_order_amount),
+      finalOrderCurrency: row.final_order_currency || "",
+      shippingStatus: row.shipping_status || "NOT_APPLICABLE",
+      shippingFee: row.shipping_fee === null ? null : Number(row.shipping_fee),
+      shippingFeeCurrency: row.shipping_fee_currency || "",
+      shippingQuoteMessage: row.shipping_quote_message || "",
+      shippingPaymentInstructions: row.shipping_payment_instructions || "",
+      shippingQuoteSentAt: row.shipping_quote_sent_at || "",
+      shippingPaymentStatus: row.shipping_payment_status || "NOT_REQUIRED",
+      shippingPaymentReference: row.shipping_payment_reference || "",
+      shippingTransactionReference: row.shipping_transaction_reference || ""
     };
   }
 
@@ -563,13 +621,118 @@
     if (!user) throw new Error("Sign in to view your orders.");
     const { data, error } = await client
       .from("orders")
-      .select("id,order_number,customer_name,customer_email,customer_phone,delivery_address,delivery_method,subtotal,delivery_fee,total,currency,currency_symbol,payment_status,delivery_status,created_at,order_items(product_id,product_name,product_image,size,unit_price,quantity,subtotal)")
+      .select("id,order_number,customer_name,customer_email,customer_phone,delivery_address,delivery_city,delivery_region,delivery_postal_code,delivery_country,delivery_zone,delivery_method,subtotal,product_subtotal,product_payment_amount,delivery_fee,total,final_order_amount,final_order_currency,shipping_status,shipping_fee,shipping_fee_currency,shipping_quote_message,shipping_payment_instructions,shipping_quote_sent_at,shipping_payment_status,shipping_payment_reference,shipping_transaction_reference,currency,currency_symbol,payment_status,delivery_status,payment_reference,transaction_reference,created_at,order_items(product_id,product_name,product_image,size,unit_price,quantity,subtotal)")
       .order("created_at", { ascending: false });
 
     if (error) throw new Error(`Could not load your orders: ${error.message}`);
     orderCache = data.map(orderFromRow);
     notifyStorageUpdate("aureaOrders");
     return getOrders();
+  }
+
+  async function loadMessagingData(adminView = false) {
+    const client = getClient();
+    const profile = await getCurrentProfile();
+    if (!profile || (adminView ? profile.role !== "admin" : profile.role !== "customer")) {
+      throw new Error(adminView
+        ? "Only an authenticated administrator can view customer conversations."
+        : "Sign in to view your conversations.");
+    }
+
+    let query = client
+      .from("conversations")
+      .select("id,customer_id,order_id,subject,archived,customer_read_at,admin_read_at,last_message_at,last_sender_role,created_at,profiles(customer_reference,full_name,email,phone),orders(order_number)")
+      .order("last_message_at", { ascending: false });
+    if (!adminView) query = query.eq("customer_id", profile.id);
+
+    const { data: conversations, error: conversationError } = await query;
+    if (conversationError) {
+      throw new Error(`Could not load conversations: ${conversationError.message}`);
+    }
+
+    const ids = conversations.map(conversation => conversation.id);
+    let messages = [];
+    if (ids.length) {
+      const { data, error } = await client
+        .from("messages")
+        .select("id,conversation_id,sender_id,sender_role,body,created_at")
+        .in("conversation_id", ids)
+        .order("created_at", { ascending: true });
+      if (error) throw new Error(`Could not load messages: ${error.message}`);
+      messages = data;
+    }
+    return { conversations, messages, profile };
+  }
+
+  async function startConversation(subject, message, orderId = null) {
+    const client = getClient();
+    const { data, error } = await client.rpc("start_customer_conversation", {
+      p_subject: String(subject || "").trim(),
+      p_message: String(message || "").trim(),
+      p_order_id: orderId || null
+    });
+    if (error) throw new Error(`Could not start the conversation: ${error.message}`);
+    return data;
+  }
+
+  async function sendConversationMessage(conversationId, body) {
+    const client = getClient();
+    const profile = await getCurrentProfile();
+    if (!profile || !["customer", "admin"].includes(profile.role)) {
+      throw new Error("Sign in to send a message.");
+    }
+    const message = String(body || "").trim();
+    if (!message || message.length > 2000) {
+      throw new Error("Messages must contain between 1 and 2000 characters.");
+    }
+    const { error } = await client.from("messages").insert({
+      conversation_id: conversationId,
+      sender_id: profile.id,
+      sender_role: profile.role,
+      body: message
+    });
+    if (error) throw new Error(`Could not send the message: ${error.message}`);
+  }
+
+  async function markConversationRead(conversationId) {
+    const { error } = await getClient().rpc("mark_conversation_read", {
+      p_conversation_id: conversationId
+    });
+    if (error) throw new Error(`Could not mark the conversation as read: ${error.message}`);
+  }
+
+  async function archiveConversation(conversationId, archived) {
+    const { error } = await getClient().rpc("set_conversation_archived", {
+      p_conversation_id: conversationId,
+      p_archived: Boolean(archived)
+    });
+    if (error) throw new Error(`Could not update conversation archive status: ${error.message}`);
+  }
+
+  function subscribeToMessaging(profile, adminView, onChange) {
+    const client = getClient();
+    const channel = client.channel(`aurea-messages-${profile.id}-${Date.now()}`);
+    const conversationChange = {
+      event: "*",
+      schema: "public",
+      table: "conversations"
+    };
+    if (!adminView) {
+      conversationChange.filter = `customer_id=eq.${profile.id}`;
+    }
+
+    channel
+      .on("postgres_changes", conversationChange, onChange)
+      .on("postgres_changes", {
+        event: "*",
+        schema: "public",
+        table: "messages"
+      }, onChange)
+      .subscribe();
+
+    return () => {
+      client.removeChannel(channel);
+    };
   }
 
   async function loadAdminOrders() {
@@ -580,7 +743,7 @@
     }
     const { data, error } = await client
       .from("orders")
-      .select("id,order_number,customer_name,customer_email,customer_phone,delivery_address,delivery_method,subtotal,delivery_fee,total,currency,currency_symbol,payment_status,delivery_status,created_at,order_items(product_id,product_name,product_image,size,unit_price,quantity,subtotal)")
+      .select("id,order_number,customer_name,customer_email,customer_phone,delivery_address,delivery_city,delivery_region,delivery_postal_code,delivery_country,delivery_zone,delivery_method,subtotal,product_subtotal,product_payment_amount,delivery_fee,total,final_order_amount,final_order_currency,shipping_status,shipping_fee,shipping_fee_currency,shipping_quote_message,shipping_payment_instructions,shipping_quote_sent_at,shipping_payment_status,shipping_payment_reference,shipping_transaction_reference,currency,currency_symbol,payment_status,delivery_status,payment_reference,transaction_reference,created_at,order_items(product_id,product_name,product_image,size,unit_price,quantity,subtotal)")
       .order("created_at", { ascending: false });
 
     if (error) throw new Error(`Could not load admin orders: ${error.message}`);
@@ -593,7 +756,16 @@
     if (profile?.role !== "admin") {
       throw new Error("Only an authenticated administrator can update orders.");
     }
-    if (!["Awaiting store confirmation", "Processing", "Dispatched", "Delivered", "Cancelled"].includes(status)) {
+    if (![
+      "Awaiting store confirmation",
+      "Pending International Shipping Quote",
+      "Shipping Quote Sent",
+      "Ready for International Dispatch",
+      "Processing",
+      "Dispatched",
+      "Delivered",
+      "Cancelled"
+    ].includes(status)) {
       throw new Error("Choose a supported order status.");
     }
     const { error } = await client
@@ -603,56 +775,101 @@
     if (error) throw new Error(`Could not update order status: ${error.message}`);
   }
 
-  async function placeOrder(details) {
+  async function invokePaymentFunction(name, body) {
     const client = getClient();
+    const { data, error } = await client.functions.invoke(name, { body });
+    if (error) {
+      let message = error.message || "The secure payment request failed.";
+      if (error.context instanceof Response) {
+        try {
+          const responseBody = await error.context.json();
+          if (typeof responseBody?.error === "string") message = responseBody.error;
+        } catch {
+          // Keep the Functions client error when the response has no JSON body.
+        }
+      }
+      throw new Error(message);
+    }
+    return data;
+  }
+
+  async function createMonnifyPayment(details, idempotencyKey, returnUrl) {
     const user = await getCurrentUser();
-    if (!user) throw new Error("Sign in before placing an order.");
-
-    const { data, error } = await client.rpc("place_order", {
-      p_customer_name: details.name,
-      p_customer_email: details.email,
-      p_customer_phone: details.phone,
-      p_delivery_address: details.address,
-      p_delivery_method: details.deliveryMethod,
-      p_items: details.items.map(item => ({
-        id: String(item.id),
-        size: item.size,
-        quantity: item.quantity
-      }))
-    });
-    if (error) throw new Error(`Could not place your order: ${error.message}`);
-
-    const order = {
-      id: data.id,
-      orderNumber: data.order_number,
-      placedAt: data.created_at,
-      customer: {
+    if (!user) throw new Error("Sign in before starting checkout.");
+    return invokePaymentFunction("create-monnify-payment", {
+      details: {
         name: details.name,
         email: details.email,
         phone: details.phone,
         address: details.address,
+        city: details.city,
+        region: details.region,
+        postalCode: details.postalCode,
+        country: details.country,
         deliveryMethod: details.deliveryMethod
       },
-      items: data.items.map(item => ({
-        id: item.product_id,
-        name: item.product_name,
-        image: item.product_image,
-        price: Number(item.unit_price),
+      items: details.items.map(item => ({
+        id: String(item.id),
         size: item.size,
-        quantity: Number(item.quantity),
-        subtotal: Number(item.subtotal)
+        quantity: item.quantity
       })),
-      subtotal: Number(data.subtotal),
-      deliveryFee: Number(data.delivery_fee),
-      total: Number(data.total),
-      currency: data.currency,
-      currencySymbol: data.currency_symbol,
-      paymentStatus: "Not paid",
-      deliveryStatus: "Awaiting store confirmation"
-    };
-    orderCache = [order, ...orderCache.filter(item => item.id !== order.id)];
-    notifyStorageUpdate("aureaOrders");
-    return order;
+      idempotencyKey,
+      returnUrl
+    });
+  }
+
+  async function verifyMonnifyPayment(orderNumber) {
+    const user = await getCurrentUser();
+    if (!user) throw new Error("Sign in to verify your order payment.");
+    return invokePaymentFunction("verify-monnify-payment", { orderNumber });
+  }
+
+  async function createInternationalShippingPayment(orderNumber, returnUrl) {
+    const user = await getCurrentUser();
+    if (!user) throw new Error("Sign in before paying the shipping quote.");
+    return invokePaymentFunction("create-international-shipping-payment", {
+      orderNumber,
+      returnUrl
+    });
+  }
+
+  async function verifyInternationalShippingPayment(orderNumber) {
+    const user = await getCurrentUser();
+    if (!user) throw new Error("Sign in to verify the shipping payment.");
+    return invokePaymentFunction("verify-international-shipping-payment", { orderNumber });
+  }
+
+  async function issueInternationalShippingQuote(orderId, amount, currency, message, instructions) {
+    const profile = await getCurrentProfile();
+    if (profile?.role !== "admin") {
+      throw new Error("Only an authenticated administrator can issue shipping quotes.");
+    }
+    return invokePaymentFunction("issue-international-shipping-quote", {
+      orderId,
+      amount,
+      currency,
+      message,
+      instructions
+    });
+  }
+
+  async function loadCustomerNotifications() {
+    const client = getClient();
+    const profile = await getCurrentProfile();
+    if (profile?.role !== "customer") {
+      throw new Error("Sign in as a customer to view notifications.");
+    }
+    const { data, error } = await client
+      .from("customer_notifications")
+      .select("id,event_key,title,body,order_id,is_read,created_at")
+      .order("created_at", { ascending: false });
+    if (error) throw new Error(`Could not load notifications: ${error.message}`);
+    return data;
+  }
+
+  async function markCustomerNotificationsRead() {
+    const { error } = await getClient().rpc("mark_customer_notifications_read");
+    if (error) throw new Error(`Could not mark notifications as read: ${error.message}`);
   }
 
   async function loadProducts() {
@@ -1121,9 +1338,21 @@
     saveCart,
     getOrders,
     loadOrders,
+    loadMessagingData,
+    startConversation,
+    sendConversationMessage,
+    markConversationRead,
+    archiveConversation,
+    subscribeToMessaging,
     loadAdminOrders,
     updateOrderStatus,
-    placeOrder,
+    createMonnifyPayment,
+    verifyMonnifyPayment,
+    createInternationalShippingPayment,
+    verifyInternationalShippingPayment,
+    issueInternationalShippingQuote,
+    loadCustomerNotifications,
+    markCustomerNotificationsRead,
     loadProducts,
     getProducts,
     loadAdminProducts,

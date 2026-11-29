@@ -46,6 +46,11 @@
           Customers
         </button>
 
+        <button class="admin-nav-item" data-page="messages">
+          Customer Messages
+          <span class="admin-unread-badge" id="adminUnreadBadge" hidden>0</span>
+        </button>
+
         <button class="admin-nav-item" data-page="inventory">
           Inventory
         </button>
@@ -241,13 +246,41 @@
           <div class="admin-table-wrapper">
             <table class="admin-table">
               <thead>
-                <tr><th>Order</th><th>Customer</th><th>Date</th><th>Amount</th><th>Status</th></tr>
+                <tr>
+                  <th>Order</th><th>Customer</th><th>Items</th><th>Subtotal / delivery / total</th>
+                  <th>Payment</th><th>Delivery status</th><th>Transaction reference</th>
+                </tr>
               </thead>
               <tbody id="adminOrdersBody">
-                <tr><td colspan="5" class="empty-table">Sign in as an administrator to load orders.</td></tr>
+                <tr><td colspan="7" class="empty-table">Sign in as an administrator to load orders.</td></tr>
               </tbody>
             </table>
           </div>
+          <section class="admin-shipping-quote">
+            <h3>International shipping quotes</h3>
+            <p>Only paid international orders awaiting a quote can be selected. Customers pay this fee separately from their product payment.</p>
+            <p id="shippingQuoteFeedback" role="status" aria-live="polite"></p>
+            <form id="shippingQuoteForm" class="shipping-quote-form">
+              <label>Paid international order
+                <select name="orderId" required>
+                  <option value="">No eligible orders</option>
+                </select>
+              </label>
+              <label>Shipping amount
+                <input name="amount" type="number" min="0.01" step="0.01" required>
+              </label>
+              <label>Currency
+                <input name="currency" maxlength="3" pattern="[A-Za-z]{3}" required>
+              </label>
+              <label class="settings-wide">Quote message
+                <textarea name="message" rows="2" maxlength="2000" placeholder="Optional details for the customer"></textarea>
+              </label>
+              <label class="settings-wide">Payment instructions
+                <textarea name="instructions" rows="3" minlength="5" maxlength="2000" required></textarea>
+              </label>
+              <button type="submit" class="admin-primary-button">Send shipping quote</button>
+            </form>
+          </section>
         </div>
 
       </section>
@@ -263,6 +296,39 @@
           </p>
         </div>
 
+      </section>
+
+      <!-- CUSTOMER MESSAGES PAGE -->
+
+      <section class="admin-page" id="messages">
+        <div class="admin-panel admin-messaging-panel">
+          <div class="admin-messaging-toolbar">
+            <div>
+              <h2>Customer Messages</h2>
+              <p>Find customers by reference, name, email or phone. Newest conversations appear first.</p>
+            </div>
+            <div class="admin-message-filters">
+              <label class="visually-hidden" for="adminMessageSearch">Search conversations</label>
+              <input id="adminMessageSearch" type="search" placeholder="Search reference, name, email or phone">
+              <label class="admin-archived-filter">
+                <input id="adminShowArchived" type="checkbox">
+                Show archived
+              </label>
+            </div>
+          </div>
+          <p class="admin-messaging-feedback" id="adminMessagingFeedback" role="status" aria-live="polite"></p>
+          <div class="admin-messaging-layout">
+            <section class="admin-conversation-list" id="adminConversationList" aria-label="Customer conversations" aria-live="polite">
+              <p class="empty-section">Customer conversations will appear here.</p>
+            </section>
+            <section class="admin-conversation-detail" id="adminConversationDetail" aria-label="Selected conversation">
+              <div class="admin-chat-placeholder">
+                <h3>Select a conversation</h3>
+                <p>Customer details, order references and messages will appear here.</p>
+              </div>
+            </section>
+          </div>
+        </div>
       </section>
 
       <!-- INVENTORY PAGE -->
@@ -357,11 +423,26 @@
             <section class="settings-group">
               <h3>Delivery Settings</h3>
               <div class="settings-fields">
-                <label>Delivery fee
-                  <input type="number" name="deliveryFee" min="0" step="0.01" required>
+                <label>Delta State delivery fee
+                  <input type="number" name="deltaDeliveryFee" min="0" step="0.01">
                 </label>
-                <label>Free delivery minimum order amount
-                  <input type="number" name="freeDeliveryMinimum" min="0" step="0.01" required>
+                <label>Other Nigerian states delivery fee
+                  <input type="number" name="otherNigeriaDeliveryFee" min="0" step="0.01">
+                </label>
+                <label class="settings-checkbox">
+                  <input type="checkbox" name="domesticFreeDeliveryEnabled">
+                  Enable domestic free delivery
+                </label>
+                <label>Domestic free delivery minimum
+                  <input type="number" name="domesticFreeDeliveryMinimum" min="0" step="0.01">
+                </label>
+                <label class="settings-checkbox">
+                  <input type="checkbox" name="internationalShippingEnabled">
+                  Enable international shipping
+                </label>
+                <label class="settings-wide">Supported international countries
+                  <textarea name="internationalShippingCountries" rows="3" maxlength="2000"
+                    placeholder="One country per line, for example:&#10;United Kingdom&#10;United States"></textarea>
                 </label>
                 <label>Estimated delivery time
                   <input name="estimatedDeliveryTime" required maxlength="100">

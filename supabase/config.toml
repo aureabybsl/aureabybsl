@@ -1,0 +1,22 @@
+project_id = "cwjlbzxkniyxngruijde"
+
+[functions.create-monnify-payment]
+verify_jwt = true
+
+[functions.verify-monnify-payment]
+verify_jwt = true
+
+[functions.monnify-webhook]
+verify_jwt = false
+
+[functions.issue-international-shipping-quote]
+verify_jwt = true
+
+[functions.create-international-shipping-payment]
+verify_jwt = true
+
+[functions.verify-international-shipping-payment]
+verify_jwt = true
+
+[functions.send-international-email]
+verify_jwt = true

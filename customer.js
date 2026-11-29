@@ -25,6 +25,18 @@ document.addEventListener("DOMContentLoaded", () => {
     "customerOrderDetailContent"
   );
   const closeOrderButton = document.getElementById("closeCustomerOrder");
+  const customerReference = document.getElementById("customerReference");
+  const customerOverviewReference = document.getElementById("customerOverviewReference");
+  const customerUnreadBadge = document.getElementById("customerUnreadBadge");
+  const customerNotificationBadge = document.getElementById("customerNotificationBadge");
+  const customerNotificationsList = document.getElementById("customerNotificationsList");
+  const customerNotificationFeedback = document.getElementById("customerNotificationFeedback");
+  const conversationList = document.getElementById("customerConversationList");
+  const messageList = document.getElementById("customerMessageList");
+  const chatHeading = document.getElementById("customerChatHeading");
+  const newConversationForm = document.getElementById("customerNewConversationForm");
+  const replyForm = document.getElementById("customerReplyForm");
+  const messagingFeedback = document.getElementById("customerMessagingFeedback");
   const mobileViewport = window.matchMedia("(max-width: 760px)");
 
   if (!sidebar || !menuToggle || !sidebarOverlay) return;
@@ -33,6 +45,14 @@ document.addEventListener("DOMContentLoaded", () => {
   let lastOrderTrigger = null;
   let redirecting = false;
   let roleCheckVersion = 0;
+  let messagingProfile = null;
+  let conversations = [];
+  let messageRows = [];
+  let selectedConversationId = null;
+  let messagingCleanup = null;
+  let messagingPoll = null;
+  let messagingRefreshActive = false;
+  let customerNotifications = [];
 
   function navigateOnce(url) {
     if (redirecting) return;
@@ -102,6 +122,8 @@ document.addEventListener("DOMContentLoaded", () => {
 
     if (feedback) feedback.textContent = "";
     setSidebarOpen(false);
+    if (pageName === "messages") refreshMessaging(Boolean(selectedConversationId));
+    if (pageName === "notifications") loadCustomerNotifications();
   }
 
   function updateCartCount() {
@@ -124,6 +146,61 @@ document.addEventListener("DOMContentLoaded", () => {
     return cell;
   }
 
+  function renderCustomerNotifications() {
+    const unreadCount = customerNotifications.filter(notification => !notification.is_read).length;
+    if (customerNotificationBadge) {
+      customerNotificationBadge.textContent = unreadCount > 99 ? "99+" : String(unreadCount);
+      customerNotificationBadge.hidden = unreadCount === 0;
+    }
+    if (!customerNotificationsList) return;
+    if (!customerNotifications.length) {
+      const empty = document.createElement("p");
+      empty.className = "customer-empty-state";
+      empty.textContent = "You have no notifications yet.";
+      customerNotificationsList.replaceChildren(empty);
+      return;
+    }
+    customerNotificationsList.replaceChildren(...customerNotifications.map(notification => {
+      const item = document.createElement("article");
+      item.className = "customer-notification";
+      item.classList.toggle("unread", !notification.is_read);
+      const heading = document.createElement("strong");
+      heading.textContent = notification.title;
+      const body = document.createElement("p");
+      body.textContent = notification.body;
+      const time = document.createElement("time");
+      time.dateTime = notification.created_at;
+      time.textContent = customerMessageDate(notification.created_at);
+      item.append(heading, body, time);
+      if (notification.order_id) {
+        const order = orders.find(entry => entry.id === notification.order_id);
+        if (order) {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "customer-order-details-link";
+          button.textContent = `View order ${order.orderNumber}`;
+          button.addEventListener("click", () => {
+            const trigger = [...(allOrders?.querySelectorAll("[data-order-number]") || [])]
+              .find(entry => entry.dataset.orderNumber === order.orderNumber);
+            openOrderDetails(order, trigger);
+          });
+          item.append(button);
+        }
+      }
+      return item;
+    }));
+  }
+
+  async function loadCustomerNotifications() {
+    try {
+      customerNotifications = await shop.loadCustomerNotifications();
+      renderCustomerNotifications();
+      if (customerNotificationFeedback) customerNotificationFeedback.textContent = "";
+    } catch (error) {
+      if (customerNotificationFeedback) customerNotificationFeedback.textContent = error.message;
+    }
+  }
+
   function makeEmptyRow(tableBody, columnCount, message) {
     const row = document.createElement("tr");
     const cell = document.createElement("td");
@@ -132,6 +209,200 @@ document.addEventListener("DOMContentLoaded", () => {
     cell.textContent = message;
     row.append(cell);
     tableBody.replaceChildren(row);
+  }
+
+  function customerMessageDate(value) {
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return "Time unavailable";
+    const settings = shop.getSettings();
+    return new Intl.DateTimeFormat(settings.language || "en", {
+      dateStyle: "medium",
+      timeStyle: "short",
+      timeZone: settings.timezone || "Africa/Lagos"
+    }).format(date);
+  }
+
+  function unreadMessages(conversation, senderRole) {
+    const readAt = new Date(conversation.customer_read_at).getTime();
+    return messageRows.filter(message => (
+      message.conversation_id === conversation.id &&
+      message.sender_role === senderRole &&
+      new Date(message.created_at).getTime() > readAt
+    )).length;
+  }
+
+  function conversationStatus(conversation) {
+    return conversation.last_sender_role === "admin"
+      ? "Awaiting your reply"
+      : "Awaiting admin reply";
+  }
+
+  function updateCustomerUnreadBadge() {
+    const count = conversations.reduce(
+      (total, conversation) => total + unreadMessages(conversation, "admin"),
+      0
+    );
+    if (!customerUnreadBadge) return;
+    customerUnreadBadge.textContent = count > 99 ? "99+" : String(count);
+    customerUnreadBadge.hidden = count === 0;
+  }
+
+  function renderConversationList() {
+    if (!conversationList) return;
+    if (!conversations.length) {
+      const empty = document.createElement("p");
+      empty.className = "customer-empty-state";
+      empty.textContent = "No conversations yet. Send AUREA BY BSL a message to get started.";
+      conversationList.replaceChildren(empty);
+      return;
+    }
+
+    conversationList.replaceChildren(...conversations.map(conversation => {
+      const item = document.createElement("button");
+      item.type = "button";
+      item.className = "customer-conversation-item";
+      item.classList.toggle("selected", conversation.id === selectedConversationId);
+      item.setAttribute("aria-pressed", String(conversation.id === selectedConversationId));
+
+      const top = document.createElement("span");
+      top.className = "customer-conversation-item-top";
+      const subject = document.createElement("strong");
+      subject.textContent = conversation.subject;
+      const unread = unreadMessages(conversation, "admin");
+      top.append(subject);
+      if (unread) {
+        const badge = document.createElement("span");
+        badge.className = "customer-inline-unread";
+        badge.textContent = unread > 99 ? "99+" : String(unread);
+        top.append(badge);
+      }
+
+      const status = document.createElement("span");
+      status.className = "customer-conversation-status";
+      status.textContent = conversationStatus(conversation);
+      const date = document.createElement("small");
+      date.textContent = customerMessageDate(conversation.last_message_at);
+      item.append(top, status, date);
+      item.addEventListener("click", () => selectConversation(conversation.id));
+      return item;
+    }));
+  }
+
+  function renderSelectedConversation() {
+    const conversation = conversations.find(item => item.id === selectedConversationId);
+    if (!conversation) {
+      chatHeading.replaceChildren();
+      const title = document.createElement("h2");
+      title.textContent = "Select a conversation";
+      const detail = document.createElement("p");
+      detail.textContent = "Messages from AUREA BY BSL will appear here.";
+      chatHeading.append(title, detail);
+      const empty = document.createElement("p");
+      empty.className = "customer-empty-state";
+      empty.textContent = "Select a conversation or start a new message.";
+      messageList.replaceChildren(empty);
+      replyForm.elements.message.disabled = true;
+      replyForm.querySelector("button[type='submit']").disabled = true;
+      return;
+    }
+
+    chatHeading.replaceChildren();
+    const title = document.createElement("h2");
+    title.textContent = conversation.subject;
+    const detail = document.createElement("p");
+    detail.textContent = `${conversationStatus(conversation)}${conversation.orders?.order_number ? ` · Order ${conversation.orders.order_number}` : ""}`;
+    chatHeading.append(title, detail);
+
+    const rows = messageRows.filter(message => message.conversation_id === conversation.id);
+    if (!rows.length) {
+      const empty = document.createElement("p");
+      empty.className = "customer-empty-state";
+      empty.textContent = "No messages in this conversation yet.";
+      messageList.replaceChildren(empty);
+    } else {
+      messageList.replaceChildren(...rows.map(message => {
+        const item = document.createElement("article");
+        item.className = `customer-message ${message.sender_role === "customer" ? "from-customer" : "from-admin"}`;
+        const sender = document.createElement("strong");
+        sender.textContent = message.sender_role === "customer" ? "You" : "AUREA BY BSL";
+        const body = document.createElement("p");
+        body.textContent = message.body;
+        const timestamp = document.createElement("time");
+        timestamp.dateTime = message.created_at;
+        timestamp.textContent = customerMessageDate(message.created_at);
+        item.append(sender, body, timestamp);
+        return item;
+      }));
+      messageList.scrollTop = messageList.scrollHeight;
+    }
+    replyForm.elements.message.disabled = Boolean(conversation.archived);
+    replyForm.querySelector("button[type='submit']").disabled = Boolean(conversation.archived);
+  }
+
+  function renderMessaging() {
+    renderConversationList();
+    renderSelectedConversation();
+    updateCustomerUnreadBadge();
+  }
+
+  async function refreshMessaging(markSelectedRead = false) {
+    if (!messagingProfile || messagingRefreshActive) return;
+    messagingRefreshActive = true;
+    try {
+      let data = await shop.loadMessagingData(false);
+      conversations = data.conversations;
+      messageRows = data.messages;
+      if (markSelectedRead && selectedConversationId) {
+        await shop.markConversationRead(selectedConversationId);
+        data = await shop.loadMessagingData(false);
+        conversations = data.conversations;
+        messageRows = data.messages;
+      }
+      renderMessaging();
+      if (messagingFeedback) messagingFeedback.textContent = "";
+    } catch (error) {
+      if (messagingFeedback) messagingFeedback.textContent = error.message;
+    } finally {
+      messagingRefreshActive = false;
+    }
+  }
+
+  async function selectConversation(conversationId) {
+    selectedConversationId = conversationId;
+    renderMessaging();
+    try {
+      await shop.markConversationRead(conversationId);
+      await refreshMessaging();
+    } catch (error) {
+      if (messagingFeedback) messagingFeedback.textContent = error.message;
+    }
+  }
+
+  async function beginCustomerMessaging(profile) {
+    messagingProfile = profile;
+    const reference = profile.customer_reference || "Unavailable";
+    customerReference.textContent = reference;
+    customerOverviewReference.textContent = reference;
+    const loading = document.createElement("p");
+    loading.className = "customer-empty-state";
+    loading.textContent = "Loading your conversations…";
+    conversationList.replaceChildren(loading);
+    const orderSelect = newConversationForm.elements.orderId;
+    orderSelect.replaceChildren(new Option("Not related to an order", ""));
+    orders.forEach(order => {
+      orderSelect.add(new Option(order.orderNumber, order.id));
+    });
+
+    await refreshMessaging();
+    messagingCleanup?.();
+    messagingCleanup = shop.subscribeToMessaging(profile, false, () => {
+      window.setTimeout(() => refreshMessaging(Boolean(selectedConversationId)), 250);
+    });
+    if (messagingPoll) window.clearInterval(messagingPoll);
+    messagingPoll = window.setInterval(
+      () => refreshMessaging(Boolean(selectedConversationId)),
+      15000
+    );
   }
 
   function formatOrderDate(value) {
@@ -243,6 +514,7 @@ document.addEventListener("DOMContentLoaded", () => {
     details.className = "customer-order-detail-summary";
     appendDetail(details, "Order date", formatOrderDate(order.placedAt));
     appendDetail(details, "Payment status", order.paymentStatus || "Not paid");
+    appendDetail(details, "Transaction reference", order.transactionReference || "Not available");
     appendDetail(
       details,
       "Delivery status",
@@ -253,6 +525,36 @@ document.addEventListener("DOMContentLoaded", () => {
     appendDetail(details, "Email", order.customer?.email);
     appendDetail(details, "Phone", order.customer?.phone);
     appendDetail(details, "Address", order.customer?.address);
+
+    if (order.paymentStatus === "PENDING" && order.transactionReference) {
+      const verifyButton = document.createElement("button");
+      verifyButton.type = "button";
+      verifyButton.className = "customer-order-details-link";
+      verifyButton.textContent = "Check payment status";
+      verifyButton.addEventListener("click", async () => {
+        verifyButton.disabled = true;
+        try {
+          await shop.verifyMonnifyPayment(order.orderNumber);
+          await shop.loadOrders();
+          const updatedOrder = shop.getOrders().find(
+            item => item.orderNumber === order.orderNumber
+          );
+          if (!updatedOrder) throw new Error("The updated order could not be loaded.");
+          renderOrders();
+          openOrderDetails(
+            updatedOrder,
+            [...(allOrders?.querySelectorAll("[data-order-number]") || [])].find(
+              button => button.dataset.orderNumber === order.orderNumber
+            )
+          );
+          showBackendNotice(`Payment status confirmed by the secure backend: ${updatedOrder.paymentStatus}.`);
+        } catch (error) {
+          showBackendNotice(error.message);
+          verifyButton.disabled = false;
+        }
+      });
+      details.append(verifyButton);
+    }
 
     const itemsHeading = document.createElement("h3");
     itemsHeading.textContent = "Items";
@@ -268,11 +570,97 @@ document.addEventListener("DOMContentLoaded", () => {
 
     const total = document.createElement("p");
     total.className = "customer-order-detail-total";
-    total.textContent = Number.isFinite(Number(order.deliveryFee))
-      ? `Order total (delivery included): ${shop.formatOrderPrice(order, Number(order.total) || 0)}`
-      : `Items total: ${shop.formatOrderPrice(order, Number(order.total) || 0)}`;
+    const international = order.deliveryZone === "international";
+    total.textContent = international
+      ? `Product payment (shipping charged separately): ${shop.formatOrderPrice(order, order.productPaymentAmount)}`
+      : `Order total (delivery included): ${shop.formatOrderPrice(order, Number(order.total) || 0)}`;
 
     orderDetailContent.append(heading, details, itemsHeading, list, total);
+    if (international) {
+      const shipping = document.createElement("section");
+      shipping.className = "customer-shipping-details";
+      const shippingHeading = document.createElement("h3");
+      shippingHeading.textContent = "International shipping";
+      const shippingStatus = document.createElement("p");
+      shippingStatus.textContent = `Status: ${order.shippingStatus.replaceAll("_", " ")}`;
+      const fee = document.createElement("p");
+      fee.textContent = order.shippingFee === null
+        ? "Shipping fee: To be confirmed"
+        : `Shipping fee: ${order.shippingFee} ${order.shippingFeeCurrency}`;
+      shipping.append(shippingHeading, shippingStatus, fee);
+      if (order.shippingQuoteMessage) {
+        appendDetail(shipping, "Quote details", order.shippingQuoteMessage);
+      }
+      if (order.shippingPaymentInstructions) {
+        appendDetail(shipping, "Payment instructions", order.shippingPaymentInstructions);
+      }
+      if (order.shippingPaymentStatus === "PAID") {
+        const paymentStatus = document.createElement("p");
+        paymentStatus.textContent = "Separate shipping payment: PAID";
+        shipping.append(paymentStatus);
+      } else if (order.shippingStatus === "QUOTE_SENT" && order.shippingPaymentStatus !== "PAID") {
+        if (order.shippingTransactionReference) {
+          const verifyShippingButton = document.createElement("button");
+          verifyShippingButton.type = "button";
+          verifyShippingButton.className = "customer-order-details-link";
+          verifyShippingButton.textContent = "Check shipping payment status";
+          verifyShippingButton.addEventListener("click", async () => {
+            verifyShippingButton.disabled = true;
+            try {
+              await shop.verifyInternationalShippingPayment(order.orderNumber);
+              await shop.loadOrders();
+              const updatedOrder = shop.getOrders().find(
+                item => item.orderNumber === order.orderNumber
+              );
+              if (!updatedOrder) throw new Error("The updated order could not be loaded.");
+              renderOrders();
+              openOrderDetails(
+                updatedOrder,
+                [...(allOrders?.querySelectorAll("[data-order-number]") || [])].find(
+                  button => button.dataset.orderNumber === order.orderNumber
+                )
+              );
+              await loadCustomerNotifications();
+            } catch (error) {
+              showBackendNotice(error.message);
+              verifyShippingButton.disabled = false;
+            }
+          });
+          shipping.append(verifyShippingButton);
+        }
+        const payButton = document.createElement("button");
+        payButton.type = "button";
+        payButton.className = "customer-primary-button";
+        payButton.textContent = "Pay shipping quote separately";
+        payButton.addEventListener("click", async () => {
+          payButton.disabled = true;
+          payButton.textContent = "Preparing secure payment…";
+          try {
+            const returnUrl = new URL("customer.html", window.location.href);
+            returnUrl.searchParams.set("shipping", "return");
+            returnUrl.searchParams.set("order", order.orderNumber);
+            const payment = await shop.createInternationalShippingPayment(
+              order.orderNumber,
+              returnUrl.toString()
+            );
+            const checkoutUrl = new URL(payment.checkoutUrl);
+            if (
+              checkoutUrl.protocol !== "https:" ||
+              !checkoutUrl.hostname.endsWith(".monnify.com")
+            ) {
+              throw new Error("The payment provider returned an invalid checkout address.");
+            }
+            window.location.assign(checkoutUrl.toString());
+          } catch (error) {
+            showBackendNotice(error.message);
+            payButton.disabled = false;
+            payButton.textContent = "Pay shipping quote separately";
+          }
+        });
+        shipping.append(payButton);
+      }
+      orderDetailContent.append(shipping);
+    }
     orderModal.classList.add("active");
     orderModal.setAttribute("aria-hidden", "false");
     document.body.style.overflow = "hidden";
@@ -317,6 +705,89 @@ document.addEventListener("DOMContentLoaded", () => {
   recentOrders?.addEventListener("click", handleOrderDetailClick);
   allOrders?.addEventListener("click", handleOrderDetailClick);
   closeOrderButton?.addEventListener("click", closeOrderDetails);
+
+  document.querySelectorAll("[data-copy-customer-reference]").forEach(button => {
+    button.addEventListener("click", async () => {
+      const reference = customerOverviewReference?.textContent ||
+        customerReference?.textContent || "";
+      try {
+        await navigator.clipboard.writeText(reference);
+        showBackendNotice("Customer reference copied.");
+      } catch {
+        showBackendNotice("Your browser could not copy the reference. Select and copy it manually.");
+      }
+    });
+  });
+
+  document.getElementById("copyCustomerReference")?.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(customerReference.textContent);
+      if (messagingFeedback) messagingFeedback.textContent = "Customer reference copied.";
+    } catch {
+      if (messagingFeedback) messagingFeedback.textContent =
+        "Your browser could not copy the reference. Select and copy it manually.";
+    }
+  });
+
+  document.getElementById("markNotificationsRead")?.addEventListener("click", async event => {
+    const button = event.currentTarget;
+    button.disabled = true;
+    try {
+      await shop.markCustomerNotificationsRead();
+      await loadCustomerNotifications();
+      if (customerNotificationFeedback) customerNotificationFeedback.textContent = "Notifications marked as read.";
+    } catch (error) {
+      if (customerNotificationFeedback) customerNotificationFeedback.textContent = error.message;
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  document.getElementById("startCustomerConversation")?.addEventListener("click", () => {
+    newConversationForm.hidden = !newConversationForm.hidden;
+    if (!newConversationForm.hidden) newConversationForm.elements.subject.focus();
+  });
+
+  newConversationForm?.addEventListener("submit", async event => {
+    event.preventDefault();
+    if (!newConversationForm.reportValidity()) return;
+    const submit = newConversationForm.querySelector("[type='submit']");
+    submit.disabled = true;
+    try {
+      const conversationId = await shop.startConversation(
+        newConversationForm.elements.subject.value,
+        newConversationForm.elements.message.value,
+        newConversationForm.elements.orderId.value
+      );
+      newConversationForm.reset();
+      newConversationForm.hidden = true;
+      selectedConversationId = conversationId;
+      if (messagingFeedback) messagingFeedback.textContent = "Your message was sent to AUREA BY BSL.";
+      await refreshMessaging(true);
+    } catch (error) {
+      if (messagingFeedback) messagingFeedback.textContent = error.message;
+    } finally {
+      submit.disabled = false;
+    }
+  });
+
+  replyForm?.addEventListener("submit", async event => {
+    event.preventDefault();
+    const message = replyForm.elements.message.value.trim();
+    if (!selectedConversationId || !message) return;
+    const submit = replyForm.querySelector("[type='submit']");
+    submit.disabled = true;
+    try {
+      await shop.sendConversationMessage(selectedConversationId, message);
+      replyForm.reset();
+      if (messagingFeedback) messagingFeedback.textContent = "Your reply was sent.";
+      await refreshMessaging(true);
+    } catch (error) {
+      if (messagingFeedback) messagingFeedback.textContent = error.message;
+    } finally {
+      renderSelectedConversation();
+    }
+  });
 
   orderModal?.addEventListener("click", event => {
     if (event.target === orderModal) closeOrderDetails();
@@ -488,6 +959,44 @@ document.addEventListener("DOMContentLoaded", () => {
       shop.applySettings();
       updateCartCount();
       renderOrders();
+      await loadCustomerNotifications();
+      await beginCustomerMessaging(profile);
+      const returnParams = new URLSearchParams(window.location.search);
+      if (returnParams.get("shipping") === "return") {
+        const orderNumber = returnParams.get("order");
+        const order = orders.find(item => item.orderNumber === orderNumber);
+        if (order) {
+          try {
+            await shop.verifyInternationalShippingPayment(orderNumber);
+            await shop.loadOrders();
+            renderOrders();
+            const updatedOrder = shop.getOrders().find(item => item.orderNumber === orderNumber);
+            if (updatedOrder) {
+              openOrderDetails(
+                updatedOrder,
+                [...(allOrders?.querySelectorAll("[data-order-number]") || [])].find(
+                  button => button.dataset.orderNumber === orderNumber
+                )
+              );
+              showBackendNotice(`Shipping payment status confirmed: ${updatedOrder.shippingPaymentStatus}.`);
+            }
+            await loadCustomerNotifications();
+          } catch (error) {
+            showBackendNotice(`The shipping payment could not be verified yet. ${error.message}`);
+          }
+        } else {
+          showBackendNotice("That shipping payment order is not available in your account.");
+        }
+        returnParams.delete("shipping");
+        returnParams.delete("order");
+        const remainingQuery = returnParams.toString();
+        window.history.replaceState(
+          {},
+          "",
+          `${window.location.pathname}${remainingQuery ? `?${remainingQuery}` : ""}${window.location.hash}`
+        );
+      }
+      window.setInterval(loadCustomerNotifications, 30000);
     } catch (error) {
       customerLayout.hidden = true;
       authRequired.hidden = false;

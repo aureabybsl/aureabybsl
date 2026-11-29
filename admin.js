@@ -128,9 +128,10 @@ document.addEventListener("DOMContentLoaded", () => {
       pages.forEach(page => page.classList.toggle("active", page === selectedPage));
 
       if (pageTitle) {
-        pageTitle.textContent = item.textContent.trim();
+        pageTitle.textContent = item.childNodes[0]?.textContent.trim() || item.textContent.trim();
         pageTitle.focus({ preventScroll: true });
       }
+      if (selectedPage.id === "messages") loadAdminMessaging();
       setSidebarOpen(false);
     });
   });
@@ -182,6 +183,13 @@ document.addEventListener("DOMContentLoaded", () => {
   const maximumProductImageSize = 5 * 1024 * 1024;
   let newProductPreviewUrl = "";
   let isAdmin = false;
+  let adminConversations = [];
+  let adminMessages = [];
+  let adminOrders = [];
+  let selectedAdminConversationId = null;
+  let adminMessagingCleanup = null;
+  let adminMessagingPoll = null;
+  let adminMessagingRefreshActive = false;
 
   function showSettingsMessage(message, isError = false) {
     settingsMessage.textContent = message;
@@ -189,6 +197,275 @@ document.addEventListener("DOMContentLoaded", () => {
     adminActionMessage.textContent = message;
     adminActionMessage.classList.toggle("error", isError);
   }
+
+  function adminConversationUnread(conversation) {
+    const readAt = new Date(conversation.admin_read_at).getTime();
+    return adminMessages.filter(message => (
+      message.conversation_id === conversation.id &&
+      message.sender_role === "customer" &&
+      new Date(message.created_at).getTime() > readAt
+    )).length;
+  }
+
+  function adminConversationStatus(conversation) {
+    return conversation.last_sender_role === "customer"
+      ? "Awaiting admin response"
+      : "Awaiting customer reply";
+  }
+
+  function updateAdminUnreadBadge() {
+    const badge = document.getElementById("adminUnreadBadge");
+    const count = adminConversations.reduce(
+      (total, conversation) => total + adminConversationUnread(conversation),
+      0
+    );
+    if (!badge) return;
+    badge.textContent = count > 99 ? "99+" : String(count);
+    badge.hidden = count === 0;
+  }
+
+  function filteredAdminConversations() {
+    const query = document.getElementById("adminMessageSearch").value.trim().toLowerCase();
+    const showArchived = document.getElementById("adminShowArchived").checked;
+    return adminConversations.filter(conversation => {
+      if (conversation.archived && !showArchived) return false;
+      const customer = conversation.profiles || {};
+      return !query || [
+        customer.customer_reference,
+        customer.full_name,
+        customer.email,
+        customer.phone,
+        conversation.orders?.order_number,
+        conversation.subject
+      ].some(value => String(value || "").toLowerCase().includes(query));
+    });
+  }
+
+  function renderAdminConversationList() {
+    const list = document.getElementById("adminConversationList");
+    if (!list) return;
+    const visible = filteredAdminConversations();
+    if (!visible.length) {
+      const empty = document.createElement("p");
+      empty.className = "empty-section";
+      empty.textContent = adminConversations.length
+        ? "No conversations match this search."
+        : "No customer conversations yet.";
+      list.replaceChildren(empty);
+      return;
+    }
+
+    list.replaceChildren(...visible.map(conversation => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "admin-conversation-item";
+      button.classList.toggle("selected", conversation.id === selectedAdminConversationId);
+      button.setAttribute("aria-pressed", String(conversation.id === selectedAdminConversationId));
+
+      const heading = document.createElement("span");
+      heading.className = "admin-conversation-item-heading";
+      const subject = document.createElement("strong");
+      subject.textContent = conversation.subject;
+      const unread = adminConversationUnread(conversation);
+      heading.append(subject);
+      if (unread) {
+        const badge = document.createElement("span");
+        badge.className = "admin-inline-unread";
+        badge.textContent = unread > 99 ? "99+" : String(unread);
+        heading.append(badge);
+      }
+
+      const customer = conversation.profiles || {};
+      const customerLine = document.createElement("span");
+      customerLine.textContent = `${customer.customer_reference || "Reference unavailable"} · ${customer.full_name || "Customer"}`;
+      const status = document.createElement("small");
+      status.textContent = `${adminConversationStatus(conversation)}${conversation.archived ? " · Archived" : ""}`;
+      const activity = document.createElement("small");
+      activity.textContent = formatAdminDate(conversation.last_message_at);
+      button.append(heading, customerLine, status, activity);
+      button.addEventListener("click", () => selectAdminConversation(conversation.id));
+      return button;
+    }));
+  }
+
+  function renderAdminConversationDetail() {
+    const detail = document.getElementById("adminConversationDetail");
+    const conversation = adminConversations.find(
+      item => item.id === selectedAdminConversationId
+    );
+    if (!detail) return;
+    if (!conversation) {
+      const placeholder = document.createElement("div");
+      placeholder.className = "admin-chat-placeholder";
+      const heading = document.createElement("h3");
+      heading.textContent = "Select a conversation";
+      const note = document.createElement("p");
+      note.textContent = "Customer details, order references and messages will appear here.";
+      placeholder.append(heading, note);
+      detail.replaceChildren(placeholder);
+      return;
+    }
+
+    const customer = conversation.profiles || {};
+    const heading = document.createElement("header");
+    heading.className = "admin-chat-heading";
+    const headingText = document.createElement("div");
+    const subject = document.createElement("h3");
+    subject.textContent = conversation.subject;
+    const status = document.createElement("p");
+    status.textContent = `${adminConversationStatus(conversation)}${conversation.archived ? " · Archived" : ""}`;
+    headingText.append(subject, status);
+    const archiveButton = document.createElement("button");
+    archiveButton.type = "button";
+    archiveButton.className = "admin-secondary-button";
+    archiveButton.dataset.archiveConversation = conversation.id;
+    archiveButton.dataset.archived = String(conversation.archived);
+    archiveButton.textContent = conversation.archived ? "Restore conversation" : "Archive conversation";
+    heading.append(headingText, archiveButton);
+
+    const customerInfo = document.createElement("div");
+    customerInfo.className = "admin-conversation-customer";
+    [
+      ["Customer reference", customer.customer_reference || "Not available"],
+      ["Name", customer.full_name || "Not provided"],
+      ["Email", customer.email || "Not provided"],
+      ["Phone", customer.phone || "Not provided"],
+      ["Related order", conversation.orders?.order_number || "None"]
+    ].forEach(([label, value]) => {
+      const item = document.createElement("p");
+      const strong = document.createElement("strong");
+      strong.textContent = `${label}: `;
+      item.append(strong, document.createTextNode(value));
+      customerInfo.append(item);
+    });
+
+    const messages = document.createElement("div");
+    messages.className = "admin-chat-messages";
+    const rows = adminMessages.filter(message => message.conversation_id === conversation.id);
+    if (!rows.length) {
+      const empty = document.createElement("p");
+      empty.className = "empty-section";
+      empty.textContent = "No messages in this conversation yet.";
+      messages.append(empty);
+    } else {
+      rows.forEach(message => {
+        const item = document.createElement("article");
+        item.className = `admin-chat-message ${message.sender_role === "admin" ? "from-admin" : "from-customer"}`;
+        const sender = document.createElement("strong");
+        sender.textContent = message.sender_role === "admin" ? "AUREA BY BSL" : customer.full_name || "Customer";
+        const body = document.createElement("p");
+        body.textContent = message.body;
+        const time = document.createElement("time");
+        time.dateTime = message.created_at;
+        time.textContent = formatAdminDate(message.created_at);
+        item.append(sender, body, time);
+        messages.append(item);
+      });
+    }
+    messages.scrollTop = messages.scrollHeight;
+
+    const reply = document.createElement("form");
+    reply.className = "admin-chat-reply";
+    const input = document.createElement("textarea");
+    input.name = "message";
+    input.rows = 2;
+    input.maxLength = 2000;
+    input.required = true;
+    input.placeholder = conversation.archived
+      ? "Restore this conversation before replying."
+      : "Write a reply…";
+    input.disabled = conversation.archived;
+    const submit = document.createElement("button");
+    submit.type = "submit";
+    submit.className = "admin-primary-button";
+    submit.textContent = "Send reply";
+    submit.disabled = conversation.archived;
+    reply.append(input, submit);
+    reply.addEventListener("submit", async event => {
+      event.preventDefault();
+      const message = input.value.trim();
+      if (!message) return;
+      submit.disabled = true;
+      try {
+        await shop.sendConversationMessage(conversation.id, message);
+        document.getElementById("adminMessagingFeedback").textContent = "Reply sent to the customer.";
+        await loadAdminMessaging();
+      } catch (error) {
+        document.getElementById("adminMessagingFeedback").textContent = error.message;
+      } finally {
+        submit.disabled = false;
+      }
+    });
+
+    detail.replaceChildren(heading, customerInfo, messages, reply);
+    detail.querySelector(".admin-chat-messages").scrollTop = messages.scrollHeight;
+  }
+
+  function renderAdminMessaging() {
+    renderAdminConversationList();
+    renderAdminConversationDetail();
+    updateAdminUnreadBadge();
+  }
+
+  async function loadAdminMessaging() {
+    if (!isAdmin || adminMessagingRefreshActive) return;
+    adminMessagingRefreshActive = true;
+    if (!adminConversations.length) {
+      const loading = document.createElement("p");
+      loading.className = "empty-section";
+      loading.textContent = "Loading customer messages…";
+      document.getElementById("adminConversationList").replaceChildren(loading);
+    }
+    try {
+      const data = await shop.loadMessagingData(true);
+      adminConversations = data.conversations;
+      adminMessages = data.messages;
+      renderAdminMessaging();
+      document.getElementById("adminMessagingFeedback").textContent = "";
+    } catch (error) {
+      document.getElementById("adminMessagingFeedback").textContent = error.message;
+    } finally {
+      adminMessagingRefreshActive = false;
+    }
+  }
+
+  async function selectAdminConversation(conversationId) {
+    selectedAdminConversationId = conversationId;
+    renderAdminMessaging();
+    try {
+      await shop.markConversationRead(conversationId);
+      await loadAdminMessaging();
+    } catch (error) {
+      document.getElementById("adminMessagingFeedback").textContent = error.message;
+    }
+  }
+
+  function startAdminMessaging(profile) {
+    adminMessagingCleanup?.();
+    adminMessagingCleanup = shop.subscribeToMessaging(profile, true, () => {
+      window.setTimeout(loadAdminMessaging, 250);
+    });
+    if (adminMessagingPoll) window.clearInterval(adminMessagingPoll);
+    adminMessagingPoll = window.setInterval(loadAdminMessaging, 15000);
+  }
+
+  document.getElementById("adminMessageSearch").addEventListener("input", renderAdminConversationList);
+  document.getElementById("adminShowArchived").addEventListener("change", renderAdminConversationList);
+  document.getElementById("adminConversationDetail").addEventListener("click", async event => {
+    const button = event.target.closest("[data-archive-conversation]");
+    if (!button) return;
+    button.disabled = true;
+    try {
+      const archived = button.dataset.archived !== "true";
+      await shop.archiveConversation(button.dataset.archiveConversation, archived);
+      document.getElementById("adminMessagingFeedback").textContent =
+        archived ? "Conversation archived. It remains available under Show archived." : "Conversation restored.";
+      await loadAdminMessaging();
+    } catch (error) {
+      document.getElementById("adminMessagingFeedback").textContent = error.message;
+      button.disabled = false;
+    }
+  });
 
   function validateProductImage(file) {
     if (!file || !productImageTypes.includes(file.type)) {
@@ -259,7 +536,9 @@ document.addEventListener("DOMContentLoaded", () => {
       }
       if (!input.name) return;
       if (input.type === "checkbox") input.checked = Boolean(settings[input.name]);
-      else input.value = settings[input.name] ?? "";
+      else if (input.name === "internationalShippingCountries") {
+        input.value = Array.isArray(settings[input.name]) ? settings[input.name].join("\n") : "";
+      } else input.value = settings[input.name] ?? "";
     });
 
     delete pendingImageFiles.companyLogo;
@@ -304,7 +583,8 @@ document.addEventListener("DOMContentLoaded", () => {
         : "Company settings are public to read. Sign in with an administrator account to edit them.";
       showSettingsMessage("");
       if (isAdmin) {
-        await Promise.all([loadAdminOrders(), loadAdminProducts()]);
+        startAdminMessaging(profile);
+        await Promise.all([loadAdminOrders(), loadAdminProducts(), loadAdminMessaging()]);
       }
     } catch (error) {
       isAdmin = false;
@@ -318,16 +598,41 @@ document.addEventListener("DOMContentLoaded", () => {
     const settings = shop.getSettings();
     Array.from(settingsForm.elements).forEach(input => {
       if (!input.name) return;
-      settings[input.name] = input.type === "checkbox"
-        ? input.checked
-        : input.type === "number"
-          ? Number(input.value)
-          : input.value.trim();
+      if (input.type === "checkbox") {
+        settings[input.name] = input.checked;
+      } else if (input.name === "internationalShippingCountries") {
+        const countries = input.value.split(/[\n,]/).map(country => country.trim()).filter(Boolean);
+        const seen = new Set();
+        settings[input.name] = countries.filter(country => {
+          const key = country.toLowerCase();
+          if (seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        });
+      } else if (input.type === "number") {
+        settings[input.name] = input.value.trim() === "" ? null : Number(input.value);
+      } else {
+        settings[input.name] = input.value.trim();
+      }
     });
     settings.currency = settings.currency.toUpperCase();
-    if (!Number.isFinite(settings.deliveryFee) || settings.deliveryFee < 0 ||
-      !Number.isFinite(settings.freeDeliveryMinimum) || settings.freeDeliveryMinimum < 0) {
-      throw new Error("Delivery amounts must be valid non-negative numbers.");
+    for (const field of ["deltaDeliveryFee", "otherNigeriaDeliveryFee", "domesticFreeDeliveryMinimum"]) {
+      const value = settings[field];
+      if (value !== null && (!Number.isFinite(value) || value < 0)) {
+        throw new Error("Delivery amounts must be non-negative numbers or left blank.");
+      }
+    }
+    if (
+      settings.domesticFreeDeliveryEnabled &&
+      settings.domesticFreeDeliveryMinimum === null
+    ) {
+      throw new Error("Enter a minimum order amount to enable domestic free delivery.");
+    }
+    if (
+      settings.internationalShippingEnabled &&
+      settings.internationalShippingCountries.length === 0
+    ) {
+      throw new Error("Add at least one supported country to enable international shipping.");
     }
 
     try {
@@ -492,10 +797,41 @@ document.addEventListener("DOMContentLoaded", () => {
     const dashboardOrdersBody = document.querySelector("#dashboard .admin-table tbody");
     try {
       const orders = await shop.loadAdminOrders();
+      adminOrders = orders;
       renderAdminOrders(ordersBody, orders);
       renderAdminOrders(dashboardOrdersBody, orders.slice(0, 5), true);
+      renderShippingQuoteOptions(orders);
     } catch (error) {
-      ordersBody.innerHTML = `<tr><td colspan="5" class="empty-table">${escapeHTML(error.message)}</td></tr>`;
+      adminOrders = [];
+      ordersBody.innerHTML = `<tr><td colspan="7" class="empty-table">${escapeHTML(error.message)}</td></tr>`;
+      renderShippingQuoteOptions([]);
+    }
+  }
+
+  function renderShippingQuoteOptions(orders) {
+    const form = document.getElementById("shippingQuoteForm");
+    const select = form?.elements.orderId;
+    if (!select) return;
+    const eligible = orders.filter(order => (
+      order.deliveryZone === "international" &&
+      order.paymentStatus === "PAID" &&
+      order.shippingStatus === "PENDING_QUOTE"
+    ));
+    const previousValue = select.value;
+    select.replaceChildren(new Option(
+      eligible.length ? "Select a paid international order" : "No eligible orders",
+      ""
+    ));
+    eligible.forEach(order => {
+      select.add(new Option(
+        `${order.orderNumber} · ${order.customer.name} · ${order.deliveryCountry}`,
+        order.id
+      ));
+    });
+    if (eligible.some(order => order.id === previousValue)) select.value = previousValue;
+    const selected = eligible.find(order => order.id === select.value);
+    if (selected && !form.elements.currency.value) {
+      form.elements.currency.value = selected.currency || shop.getSettings().currency;
     }
   }
 
@@ -578,23 +914,57 @@ document.addEventListener("DOMContentLoaded", () => {
   function renderAdminOrders(tableBody, orders, dashboard = false) {
     if (!tableBody) return;
     if (!orders.length) {
-      tableBody.innerHTML = `<tr><td colspan="${dashboard ? 5 : 5}" class="empty-table">No orders yet.</td></tr>`;
+      tableBody.innerHTML = `<tr><td colspan="${dashboard ? 5 : 7}" class="empty-table">No orders yet.</td></tr>`;
       return;
     }
     tableBody.innerHTML = orders.map(order => `
       <tr>
         <td>${escapeHTML(order.orderNumber)}</td>
-        <td>${escapeHTML(order.customer.name)}<small>${escapeHTML(order.customer.email)}</small></td>
-        <td>${escapeHTML(formatAdminDate(order.placedAt))}</td>
-        <td>${shop.formatOrderPrice(order, order.total)}</td>
-        <td>${dashboard
-          ? escapeHTML(order.deliveryStatus)
-          : `<select data-order-status="${escapeHTML(order.id)}">
-              ${["Awaiting store confirmation", "Processing", "Dispatched", "Delivered", "Cancelled"].map(status => `
-                <option value="${status}" ${status === order.deliveryStatus ? "selected" : ""}>${status}</option>
-              `).join("")}
-            </select>`}
+        <td>
+          ${escapeHTML(order.customer.name)}
+          <small>${escapeHTML(order.customer.email)}</small>
+          <small>${escapeHTML(order.customer.phone)}</small>
+          <small>${escapeHTML(order.customer.address)}</small>
+          <small>${escapeHTML(order.customer.deliveryMethod)}</small>
         </td>
+        ${dashboard ? `
+          <td>${escapeHTML(formatAdminDate(order.placedAt))}</td>
+          <td>${shop.formatOrderPrice(order, order.total)}</td>
+          <td>${escapeHTML(order.deliveryStatus)}</td>
+        ` : `
+          <td class="admin-order-items">${order.items.map(item =>
+            `${escapeHTML(item.name)} · Size ${escapeHTML(item.size)} × ${item.quantity}`
+          ).join("<br>")}</td>
+          <td>
+            Subtotal: ${shop.formatOrderPrice(order, order.subtotal)}
+            <small>Shipping: ${order.deliveryZone === "international"
+              ? order.shippingFee === null
+                ? "To be confirmed"
+                : `${order.shippingFee} ${escapeHTML(order.shippingFeeCurrency)}`
+              : shop.formatOrderPrice(order, order.deliveryFee)}</small>
+            <strong>${order.deliveryZone === "international" ? "Product payment" : "Total"}: ${shop.formatOrderPrice(order, order.total)}</strong>
+            ${order.deliveryZone === "international" && order.shippingPaymentStatus === "PAID"
+              ? `<small>Shipping payment: ${order.shippingFee} ${escapeHTML(order.shippingFeeCurrency)}</small>`
+              : ""}
+          </td>
+          <td>${escapeHTML(order.paymentStatus || "PENDING")}</td>
+          <td>${order.deliveryZone === "international"
+            ? `<strong>${escapeHTML(order.deliveryStatus)}</strong><small>Shipping: ${escapeHTML(order.shippingStatus)}</small><small>Shipping payment: ${escapeHTML(order.shippingPaymentStatus)}</small>${
+              order.shippingPaymentStatus === "PAID"
+                ? `<select data-order-status="${escapeHTML(order.id)}">
+                    ${["Ready for International Dispatch", "Processing", "Dispatched", "Delivered", "Cancelled"].map(status => `
+                      <option value="${status}" ${status === order.deliveryStatus ? "selected" : ""}>${status}</option>
+                    `).join("")}
+                  </select>`
+                : ""
+            }`
+            : `<select data-order-status="${escapeHTML(order.id)}">
+                ${["Awaiting store confirmation", "Processing", "Dispatched", "Delivered", "Cancelled"].map(status => `
+                  <option value="${status}" ${status === order.deliveryStatus ? "selected" : ""}>${status}</option>
+                `).join("")}
+              </select>`}</td>
+          <td>${escapeHTML(order.transactionReference || "Not available")}</td>
+        `}
       </tr>
     `).join("");
   }
@@ -620,6 +990,47 @@ document.addEventListener("DOMContentLoaded", () => {
     } catch (error) {
       showSettingsMessage(error.message, true);
       loadAdminOrders();
+    }
+  });
+
+  document.getElementById("shippingQuoteForm").addEventListener("submit", async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const feedback = document.getElementById("shippingQuoteFeedback");
+    const submit = form.querySelector('[type="submit"]');
+    if (!form.reportValidity()) return;
+    const order = adminOrders.find(item => item.id === form.elements.orderId.value);
+    if (!order) {
+      feedback.textContent = "Select a paid international order awaiting a quote.";
+      return;
+    }
+    submit.disabled = true;
+    feedback.textContent = "Sending the shipping quote…";
+    try {
+      await shop.issueInternationalShippingQuote(
+        order.id,
+        Number(form.elements.amount.value),
+        form.elements.currency.value.trim().toUpperCase(),
+        form.elements.message.value.trim(),
+        form.elements.instructions.value.trim()
+      );
+      feedback.textContent = `Shipping quote sent for order ${order.orderNumber}.`;
+      form.elements.amount.value = "";
+      form.elements.message.value = "";
+      form.elements.instructions.value = "";
+      await loadAdminOrders();
+    } catch (error) {
+      feedback.textContent = error.message;
+    } finally {
+      submit.disabled = false;
+    }
+  });
+
+  document.getElementById("shippingQuoteForm").elements.orderId.addEventListener("change", event => {
+    const order = adminOrders.find(item => item.id === event.target.value);
+    if (order) {
+      document.getElementById("shippingQuoteForm").elements.currency.value =
+        order.currency || shop.getSettings().currency;
     }
   });
 

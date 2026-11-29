@@ -67,6 +67,20 @@
         </button>
 
         <button class="customer-nav-item"
+                data-customer-page="messages">
+          <span>✉</span>
+          Messages
+          <span class="customer-unread-badge" id="customerUnreadBadge" hidden>0</span>
+        </button>
+
+        <button class="customer-nav-item"
+                data-customer-page="notifications">
+          <span>♢</span>
+          Notifications
+          <span class="customer-unread-badge" id="customerNotificationBadge" hidden>0</span>
+        </button>
+
+        <button class="customer-nav-item"
                 data-customer-page="profile">
           <span>♙</span>
           My Profile
@@ -126,6 +140,16 @@
           <p class="customer-eyebrow">YOUR PERSONAL SPACE</p>
           <h1>My Account</h1>
           <p>Manage your orders, profile and shopping preferences.</p>
+        </div>
+
+        <div class="customer-reference-card customer-overview-reference">
+          <div>
+            <p>Your permanent customer reference</p>
+            <strong id="customerOverviewReference">Loading reference…</strong>
+          </div>
+          <button type="button" class="customer-secondary-button" data-copy-customer-reference>
+            Copy reference
+          </button>
         </div>
 
         <div class="customer-summary-grid">
@@ -227,6 +251,94 @@
           </div>
         </div>
 
+      </section>
+
+      <!-- MESSAGES PAGE -->
+      <section class="customer-section" id="customer-messages">
+        <div class="customer-page-heading">
+          <p class="customer-eyebrow">PERSONAL CUSTOMER SUPPORT</p>
+          <h1>Messages</h1>
+          <p>Speak directly with the AUREA BY BSL team and follow your support requests.</p>
+        </div>
+
+        <div class="customer-reference-card">
+          <div>
+            <p>Your permanent customer reference</p>
+            <strong id="customerReference">Loading reference…</strong>
+          </div>
+          <button type="button" class="customer-secondary-button" id="copyCustomerReference">
+            Copy reference
+          </button>
+        </div>
+        <p class="customer-messaging-feedback" id="customerMessagingFeedback" role="status" aria-live="polite"></p>
+
+        <div class="customer-messaging-layout">
+          <section class="customer-content-card customer-conversation-list-card" aria-label="Your conversations">
+            <div class="customer-card-heading">
+              <h2>Your Conversations</h2>
+              <button type="button" class="customer-text-button" id="startCustomerConversation">
+                + New message
+              </button>
+            </div>
+            <form class="customer-new-conversation" id="customerNewConversationForm" hidden>
+              <label>
+                Subject
+                <input name="subject" maxlength="120" required placeholder="How can we help?">
+              </label>
+              <label>
+                Related order (optional)
+                <select name="orderId">
+                  <option value="">Not related to an order</option>
+                </select>
+              </label>
+              <label>
+                Message
+                <textarea name="message" rows="4" maxlength="2000" required placeholder="Write your message…"></textarea>
+              </label>
+              <button type="submit" class="customer-primary-button">Send to AUREA</button>
+            </form>
+            <div class="customer-conversation-list" id="customerConversationList" aria-live="polite">
+              <p class="customer-empty-state">Your conversations will appear here.</p>
+            </div>
+          </section>
+
+          <section class="customer-content-card customer-chat-card" aria-label="Conversation messages">
+            <header class="customer-chat-heading" id="customerChatHeading">
+              <div>
+                <h2>Select a conversation</h2>
+                <p>Messages from AUREA BY BSL will appear here.</p>
+              </div>
+            </header>
+            <div class="customer-message-list" id="customerMessageList" aria-live="polite">
+              <p class="customer-empty-state">Select a conversation or start a new message.</p>
+            </div>
+            <form class="customer-reply-form" id="customerReplyForm">
+              <label class="visually-hidden" for="customerReply">Your message</label>
+              <textarea id="customerReply" name="message" rows="2" maxlength="2000" required placeholder="Write a reply…" disabled></textarea>
+              <button type="submit" class="customer-primary-button" disabled>Send</button>
+            </form>
+          </section>
+        </div>
+      </section>
+
+      <section class="customer-section" id="customer-notifications">
+        <div class="customer-page-heading">
+          <p class="customer-eyebrow">ORDER UPDATES</p>
+          <h1>Notifications</h1>
+          <p>Important updates about your orders and international shipping quotes.</p>
+        </div>
+        <div class="customer-content-card">
+          <div class="customer-card-heading">
+            <h2>Recent Notifications</h2>
+            <button type="button" class="customer-text-button" id="markNotificationsRead">
+              Mark all as read
+            </button>
+          </div>
+          <p class="customer-messaging-feedback" id="customerNotificationFeedback" role="status" aria-live="polite"></p>
+          <div class="customer-notifications-list" id="customerNotificationsList" aria-live="polite">
+            <p class="customer-empty-state">Your notifications will appear here.</p>
+          </div>
+        </div>
       </section>
 
       <!-- PROFILE PAGE -->
